@@ -27,9 +27,10 @@ object AppModule {
     @Provides
     @Singleton
     fun provideTrackRepository(
-        mediaStoreDataSource: MediaStoreDataSource
+        mediaStoreDataSource: MediaStoreDataSource,
+        lyricsRepository: LyricsRepository
     ): TrackRepository {
-        return TrackRepository(mediaStoreDataSource)
+        return TrackRepository(mediaStoreDataSource, lyricsRepository)
     }
 
     @Provides

@@ -17,7 +17,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
+import com.tranik.app.R
 import com.tranik.app.data.model.LyricLine
 import com.tranik.app.data.model.Track
 import com.tranik.app.data.model.formatDuration
@@ -48,11 +50,12 @@ fun SyncScreen(
     // وقتی لیریک لود شد، خطوط رو به SyncViewModel بفرست
     LaunchedEffect(lyricsState.lyricsText) {
         if (syncState.lines.isEmpty() && lyricsState.lyricsText.isNotBlank()) {
-            vm.loadLyrics(lyricsState.lyricsText)
+            // getLinesForSync در حالت LRC زمان‌های موجود را حفظ می‌کند
+            vm.loadLyrics(lyricsVm.getLinesForSync())
         }
     }
 
-    Column(Modifier.fillMaxSize().background(DarkBg)) {
+    Column(Modifier.fillMaxSize().background(Bg)) {
 
         // Header
         Row(
@@ -60,17 +63,17 @@ fun SyncScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "بازگشت", tint = Text2)
+                Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back), tint = TextSecondary)
             }
-            Text("همگام‌سازی", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Text1)
+            Text(stringResource(R.string.sync_title), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.weight(1f))
-            Text(syncState.progressText, fontSize = 12.sp, color = Text4)
+            Text(syncState.progressText, fontSize = 12.sp, color = TextHint)
         }
 
         // Mini Player Bar
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-            colors = CardDefaults.cardColors(containerColor = DarkBg2),
+            colors = CardDefaults.cardColors(containerColor = Surface),
             shape = RoundedCornerShape(12.dp)
         ) {
             Row(
@@ -80,7 +83,7 @@ fun SyncScreen(
                 IconButton(onClick = { playerVm.togglePlay() }) {
                     Icon(
                         if (playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        null, tint = Text1
+                        null, tint = TextPrimary
                     )
                 }
                 Text(
@@ -90,7 +93,7 @@ fun SyncScreen(
                 Spacer(Modifier.weight(1f))
                 Text(
                     track?.displayName ?: "",
-                    fontSize = 12.sp, color = Text3,
+                    fontSize = 12.sp, color = TextTertiary,
                     maxLines = 1
                 )
             }
@@ -102,10 +105,10 @@ fun SyncScreen(
         if (syncState.lines.isEmpty()) {
             Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.TextFields, contentDescription = "متن", tint = Text4, modifier = Modifier.size(48.dp))
+                    Icon(Icons.Default.TextFields, contentDescription = stringResource(R.string.tag_lyrics), tint = TextHint, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text("لیریکی برای همگام‌سازی وجود ندارد", color = Text4, fontSize = 14.sp)
-                    Text("ابتدا لیریک را وارد کنید", color = Text4, fontSize = 12.sp)
+                    Text(stringResource(R.string.no_lyrics_to_sync), color = TextHint, fontSize = 14.sp)
+                    Text(stringResource(R.string.enter_lyrics_first), color = TextHint, fontSize = 12.sp)
                 }
             }
         } else {
@@ -133,7 +136,7 @@ fun SyncScreen(
                 Icon(Icons.Default.Timer, null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (syncState.isComplete) "تکمیل شد ✓" else "ثبت زمان",
+                    stringResource(if (syncState.isComplete) R.string.sync_complete else R.string.sync_stamp),
                     fontWeight = FontWeight.Bold, fontSize = 16.sp
                 )
             }
@@ -150,18 +153,18 @@ fun SyncScreen(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.Undo, contentDescription = "برگشت", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Undo, contentDescription = stringResource(R.string.sync_undo), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("برگشت")
+                    Text(stringResource(R.string.sync_undo))
                 }
                 OutlinedButton(
                     onClick = { vm.resetAllStamps() },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "شروع مجدد", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.sync_reset), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("شروع مجدد")
+                    Text(stringResource(R.string.sync_reset))
                 }
             }
 
@@ -171,12 +174,12 @@ fun SyncScreen(
                 Button(
                     onClick = { vm.exportLrc(track.filePath) },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Green),
+                    colors = ButtonDefaults.buttonColors(containerColor = Success),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.FileDownload, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("خروجی LRC", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.sync_save_lrc), fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -184,13 +187,13 @@ fun SyncScreen(
             syncState.saveResult?.let { msg ->
                 Spacer(Modifier.height(8.dp))
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Green.copy(0.15f)),
+                    colors = CardDefaults.cardColors(containerColor = Success.copy(0.15f)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = "موفق", tint = Green, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.content_check), tint = Success, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(msg, color = Green, fontSize = 13.sp)
+                        Text(msg, color = Success, fontSize = 13.sp)
                     }
                 }
             }
@@ -219,7 +222,7 @@ private fun SyncLineItem(
         Text(
             line.time,
             fontSize = 13.sp,
-            color = if (line.synced) Green else if (isCurrent) Accent else Text4,
+            color = if (line.synced) Success else if (isCurrent) Accent else TextHint,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.width(60.dp)
         )
@@ -227,10 +230,10 @@ private fun SyncLineItem(
         // Fine-tune buttons
         if (line.synced) {
             IconButton(onClick = { onAdjust(-100) }, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Default.FastRewind, contentDescription = "عقب", tint = Text4, modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.FastRewind, contentDescription = stringResource(R.string.shift_back), tint = TextHint, modifier = Modifier.size(14.dp))
             }
             IconButton(onClick = { onAdjust(100) }, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Default.FastForward, contentDescription = "جلو", tint = Text4, modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.FastForward, contentDescription = stringResource(R.string.shift_forward), tint = TextHint, modifier = Modifier.size(14.dp))
             }
         } else {
             Spacer(Modifier.width(48.dp))
@@ -240,15 +243,15 @@ private fun SyncLineItem(
         Text(
             line.text,
             fontSize = 14.sp,
-            color = if (isCurrent) Text1 else Text3,
+            color = if (isCurrent) TextPrimary else TextTertiary,
             modifier = Modifier.weight(1f)
         )
 
         // Status icon
         if (line.synced) {
-            Icon(Icons.Default.CheckCircle, contentDescription = "موفق", tint = Green, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.CheckCircle, contentDescription = "موفق", tint = Success, modifier = Modifier.size(18.dp))
         } else if (isCurrent) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "فعلی", tint = Accent, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.current), tint = Accent, modifier = Modifier.size(18.dp))
         }
     }
 }

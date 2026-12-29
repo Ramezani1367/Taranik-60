@@ -36,6 +36,11 @@ abstract class BaseViewModel : ViewModel() {
         }
     }
 
+    /** ثبت یک خطا برای نمایش سراسری (Snackbar). */
+    protected fun reportError(message: String) {
+        _globalError.value = message
+    }
+
     open fun clearError() {
         _globalError.value = null
     }

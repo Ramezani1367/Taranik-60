@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.tranik.app.data.source.LanguageStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -29,7 +30,6 @@ class SettingsRepository @Inject constructor(
 
     private object Keys {
         val THEME = stringPreferencesKey("theme")
-        val LANGUAGE = stringPreferencesKey("language")
         val AUTO_SYNC = booleanPreferencesKey("auto_sync")
         val DOWNLOAD_COVERS = booleanPreferencesKey("download_covers")
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
@@ -44,7 +44,7 @@ class SettingsRepository @Inject constructor(
         .map { prefs ->
             AppSettings(
                 theme = prefs[Keys.THEME] ?: "dark",
-                language = prefs[Keys.LANGUAGE] ?: "fa",
+                language = LanguageStore.read(context),
                 autoSync = prefs[Keys.AUTO_SYNC] ?: true,
                 downloadCovers = prefs[Keys.DOWNLOAD_COVERS] ?: true,
                 playbackSpeed = prefs[Keys.PLAYBACK_SPEED] ?: 1.0f,
@@ -56,8 +56,9 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit { it[Keys.THEME] = theme }
     }
 
+    /** زبان در LanguageStore نگه داشته می‌شود (باید همگام در attachBaseContext خوانده شود). */
     suspend fun saveLanguage(lang: String) {
-        context.dataStore.edit { it[Keys.LANGUAGE] = lang }
+        LanguageStore.write(context, lang)
     }
 
     suspend fun saveAutoSync(enabled: Boolean) {

@@ -1,13 +1,30 @@
 package com.tranik.app.data.repository
 
+import com.mpatric.mp3agic.ID3v2
+import com.mpatric.mp3agic.ID3v24Tag
 import com.mpatric.mp3agic.Mp3File
 import com.tranik.app.data.model.DirtyTag
+import com.tranik.app.data.util.TextQuality
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * خواندن و نوشتن تگ‌های ID3 روی فایل MP3.
+ *
+ * نوشتن همیشه به صورت ID3v2.4 انجام می‌شود؛ اگر فایل فقط تگ ID3v1 داشته باشد،
+ * مقادیر آن (به‌همراه تغییرات جدید) به یک تگ ID3v2.4 منتقل می‌شود تا واقعاً ذخیره شود.
+ */
 @Singleton
 class Id3TagRepository @Inject constructor() {
+
+    companion object {
+        /** کلیدهای تگی که این ریپازیتوری پشتیبانی می‌کند. */
+        val SUPPORTED_KEYS = listOf(
+            "title", "artist", "album", "albumArtist", "year",
+            "trackNumber", "genre", "comment", "composer", "lyrics"
+        )
+    }
 
     fun readTags(filePath: String): Map<String, String> {
         return try {
@@ -16,24 +33,33 @@ class Id3TagRepository @Inject constructor() {
 
             if (mp3.hasId3v2Tag()) {
                 val tag = mp3.id3v2Tag
-                tags["title"] = tag.title ?: ""
-                tags["artist"] = tag.artist ?: ""
-                tags["album"] = tag.album ?: ""
-                tags["albumArtist"] = tag.albumArtist ?: ""
-                tags["year"] = tag.year ?: ""
-                tags["trackNumber"] = tag.track ?: ""
-                tags["genre"] = tag.genreDescription ?: ""
-                tags["comment"] = tag.comment ?: ""
-                tags["composer"] = tag.composer ?: ""
-                tags["lyrics"] = tag.lyrics ?: ""
+                tags["title"] = tag.title.orEmpty()
+                tags["artist"] = tag.artist.orEmpty()
+                tags["album"] = tag.album.orEmpty()
+                tags["albumArtist"] = tag.albumArtist.orEmpty()
+                tags["year"] = tag.year.orEmpty()
+                tags["trackNumber"] = tag.track.orEmpty()
+                tags["genre"] = tag.genreDescription.orEmpty()
+                tags["comment"] = tag.comment.orEmpty()
+                tags["composer"] = tag.composer.orEmpty()
+                tags["lyrics"] = tag.lyrics.orEmpty()
             } else if (mp3.hasId3v1Tag()) {
                 val tag = mp3.id3v1Tag
-                tags["title"] = tag.title ?: ""
-                tags["artist"] = tag.artist ?: ""
-                tags["album"] = tag.album ?: ""
-                tags["year"] = tag.year ?: ""
-                tags["trackNumber"] = tag.track ?: ""
-                tags["comment"] = tag.comment ?: ""
+                tags["title"] = tag.title.orEmpty()
+                tags["artist"] = tag.artist.orEmpty()
+                tags["album"] = tag.album.orEmpty()
+                tags["albumArtist"] = ""
+                tags["year"] = tag.year.orEmpty()
+                tags["trackNumber"] = tag.track.orEmpty()
+                tags["genre"] = tag.genreDescription.orEmpty()
+                tags["comment"] = tag.comment.orEmpty()
+                tags["composer"] = ""
+                tags["lyrics"] = ""
+            }
+
+            // پاک‌سازی مقدار پیش‌فرض MediaStore
+            listOf("title", "artist", "album").forEach { key ->
+                if (tags[key] == "<unknown>") tags[key] = ""
             }
             tags
         } catch (e: Exception) {
@@ -41,68 +67,127 @@ class Id3TagRepository @Inject constructor() {
         }
     }
 
+    /**
+     * نوشتن تگ‌ها روی فایل.
+     * @return در حالت موفق، پیام وضعیت (فارسی) برگردانده می‌شود.
+     */
     fun writeTags(filePath: String, tags: Map<String, String>): Result<String> {
         return try {
+            val source = File(filePath)
+            if (!source.exists()) return Result.failure(Exception("فایل یافت نشد"))
+
             val mp3 = Mp3File(filePath)
 
-            // فقط اگه تگ ID3v2 داره، تغییر بده
-            if (mp3.hasId3v2Tag()) {
-                val tag = mp3.id3v2Tag
-                tags["title"]?.let { tag.title = it }
-                tags["artist"]?.let { tag.artist = it }
-                tags["album"]?.let { tag.album = it }
-                tags["albumArtist"]?.let { tag.albumArtist = it }
-                tags["year"]?.let { tag.year = it }
-                tags["trackNumber"]?.let { tag.track = it }
-                tags["comment"]?.let { tag.comment = it }
-                tags["composer"]?.let { tag.composer = it }
-                tags["genre"]?.let {
-                    try { tag.genre = it.toInt() } catch (_: Exception) { tag.genreDescription = it }
+            // تگ مقصد: اگر ID3v2 وجود دارد همان درجا ویرایش می‌شود تا فریم‌های دیگر
+            // (کاور، LPC، فریم‌های سفارشی) حفظ شوند؛ در غیر این صورت از ID3v1 ساخته می‌شود.
+            val target: ID3v2 = if (mp3.hasId3v2Tag()) {
+                mp3.id3v2Tag
+            } else {
+                val created = if (mp3.hasId3v1Tag()) v1ToV24(mp3) else ID3v24Tag()
+                mp3.setId3v2Tag(created)
+                created
+            }
+
+            tags["title"]?.let { target.title = it }
+            tags["artist"]?.let { target.artist = it }
+            tags["album"]?.let { target.album = it }
+            tags["albumArtist"]?.let { target.albumArtist = it }
+            tags["year"]?.let { target.year = it }
+            tags["trackNumber"]?.let { target.track = it }
+            tags["comment"]?.let { target.comment = it }
+            tags["composer"]?.let { target.composer = it }
+            tags["lyrics"]?.let { target.lyrics = it }
+            tags["genre"]?.let { value ->
+                val g = value.trim()
+                if (g.isEmpty()) {
+                    target.genreDescription = ""
+                } else {
+                    // در ID3v2.4 ژانر به‌صورت متن آزاد ذخیره می‌شود؛ اگر کاربر عدد TCON
+                    // (ایندکس جدول ژانرهای ID3v1) داده باشد همان ایندکس ست می‌شود.
+                    val index = g.toIntOrNull()
+                    if (index != null && index in 0..255) {
+                        target.setGenre(index)
+                    } else {
+                        try {
+                            target.setGenreDescription(g)
+                        } catch (_: IllegalArgumentException) {
+                            target.setGenreDescription("Other")
+                        }
+                    }
                 }
-            } else if (mp3.hasId3v1Tag()) {
-                // اگه فقط ID3v1 داره، کپی کن به ID3v2
-                val v1 = mp3.id3v1Tag
-                tags["title"]?.let { } ?: run { }
+            }
+
+            // تگ v2 جدید (ساخته‌شده یا ویرایش‌شده) روی فایل ست شود
+            mp3.setId3v2Tag(target)
+
+            // نسخه v1 حذف می‌شود تا داده‌ی دوگانه و ناهمخوان باقی نماند
+            if (mp3.hasId3v1Tag()) {
+                mp3.removeId3v1Tag()
             }
 
             val outPath = "$filePath.tmp"
-            mp3.save(outPath)
-
-            val original = File(filePath)
             val temp = File(outPath)
-            original.delete()
-            temp.renameTo(original)
+            try {
+                mp3.save(outPath)
 
-            Result.success("تگ‌ها ذخیره شد ✓")
+                if (!source.canWrite()) {
+                    return Result.failure(Exception("اجازه نوشتن روی فایل وجود ندارد (حافظه خارجی نیاز به دسترسی دارد)"))
+                }
+                if (!source.delete()) {
+                    return Result.failure(Exception("حذف فایل اصلی ممکن نشد — نسخه‌ی ذخیره‌شده در $outPath باقی مانده است"))
+                }
+                if (!temp.renameTo(source)) {
+                    // بازگشت وضعیت: فایل اصلی را از نسخه موقت احیا کن
+                    temp.copyTo(source, overwrite = true)
+                    temp.delete()
+                    return Result.failure(Exception("جایگزینی فایل اصلی ناموفق بود"))
+                }
+                Result.success("تگ‌ها ذخیره شد ✓")
+            } catch (e: Exception) {
+                temp.delete()
+                Result.failure(e)
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
+    /** ساخت تگ ID3v2.4 از روی تگ ID3v1 موجود در فایل. */
+    private fun v1ToV24(mp3: Mp3File): ID3v24Tag {
+        val v1 = mp3.id3v1Tag
+        return ID3v24Tag().apply {
+            title = v1.title.orEmpty()
+            artist = v1.artist.orEmpty()
+            album = v1.album.orEmpty()
+            year = v1.year.orEmpty()
+            comment = v1.comment.orEmpty()
+            v1.track?.let { track = it }
+            v1.genreDescription?.let { genreDescription = it }
+        }
+    }
+
+    /**
+     * تشخیص تگ‌های نامرتب (تبلیغاتی، لینک، برچسب‌های added by ripper و…)
+     */
     fun detectDirtyTags(filePath: String): List<DirtyTag> {
         val tags = readTags(filePath)
+        return detectDirtyTags(tags)
+    }
+
+    fun detectDirtyTags(tags: Map<String, String>): List<DirtyTag> {
         val dirtyTags = mutableListOf<DirtyTag>()
 
-        val suspiciousPatterns = listOf(
-            Regex("""\[.*\]""", RegexOption.IGNORE_CASE),
-            Regex("""https?://""", RegexOption.IGNORE_CASE),
-            Regex("""www\."""),
-            Regex("""<[^>]+>"""),
-            Regex(""".com|.net|.org""", RegexOption.IGNORE_CASE)
-        )
-
         tags.forEach { (key, value) ->
-            if (value.isNotBlank()) {
-                suspiciousPatterns.forEach { pattern ->
-                    if (pattern.containsMatchIn(value)) {
-                        val cleaned = pattern.replace(value, "").trim()
-                        if (cleaned.isNotBlank() && cleaned != value) {
-                            dirtyTags.add(DirtyTag(field = fieldLabel(key), key = key, oldValue = value, newValue = cleaned))
-                            return@forEach
-                        }
-                    }
-                }
-            }
+            if (key == "lyrics") return@forEach // متن لیریک پاک‌سازی نمی‌شود
+            val cleaned = TextQuality.cleanedIfDirty(value) ?: return@forEach
+            dirtyTags.add(
+                DirtyTag(
+                    field = fieldLabel(key),
+                    key = key,
+                    oldValue = value,
+                    newValue = cleaned
+                )
+            )
         }
         return dirtyTags
     }
@@ -116,6 +201,7 @@ class Id3TagRepository @Inject constructor() {
         "genre" -> "ژانر"
         "composer" -> "آهنگساز"
         "comment" -> "نظر"
+        "trackNumber" -> "شماره آهنگ"
         else -> key
     }
 }

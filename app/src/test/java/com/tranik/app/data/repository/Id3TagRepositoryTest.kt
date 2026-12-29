@@ -27,11 +27,46 @@ class Id3TagRepositoryTest {
     }
 
     @Test
-    fun `fieldLabel returns correct Persian labels`() {
-        // تست غیرمستقیم — از طریق detectDirtyTags
+    fun `detectDirtyTags reports Persian field labels for known keys`() {
         val repo = Id3TagRepository()
-        // این تست فقط بررسی می‌کنه که تابع crash نکنه
-        assertNotNull(repo)
+        val dirty = repo.detectDirtyTags(
+            mapOf(
+                "title" to "آهنگ [HQ]",
+                "artist" to "خواننده www.music.com"
+            )
+        )
+
+        assertEquals(2, dirty.size)
+        assertEquals("عنوان", dirty.first { it.key == "title" }.field)
+        assertEquals("هنرمند", dirty.first { it.key == "artist" }.field)
+    }
+
+    @Test
+    fun `detectDirtyTags ignores clean tags`() {
+        val repo = Id3TagRepository()
+        val dirty = repo.detectDirtyTags(
+            mapOf("title" to "شب بارانی", "artist" to "استاد")
+        )
+        assertTrue(dirty.isEmpty())
+    }
+
+    @Test
+    fun `detectDirtyTags never suggests an empty replacement`() {
+        val repo = Id3TagRepository()
+        val dirty = repo.detectDirtyTags(mapOf("title" to "[320kbps]"))
+        assertTrue(dirty.isEmpty())
+    }
+
+    @Test
+    fun `detectDirtyTags does not touch lyrics field`() {
+        val repo = Id3TagRepository()
+        val dirty = repo.detectDirtyTags(mapOf("lyrics" to "[00:01.00]خط با برچسب"))
+        assertTrue(dirty.isEmpty())
+    }
+
+    @Test
+    fun `supported keys cover the editor fields`() {
+        assertTrue(Id3TagRepository.SUPPORTED_KEYS.containsAll(listOf("title", "artist", "album", "lyrics")))
     }
 }
 

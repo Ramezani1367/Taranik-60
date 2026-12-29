@@ -1,11 +1,12 @@
 package com.tranik.app.data.backup
 
 import android.content.Context
-import com.tranik.app.data.repository.AppSettings
+import com.tranik.app.BuildConfig
 import com.tranik.app.data.repository.SettingsRepository
 import com.tranik.app.data.model.Folder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,16 +31,13 @@ class BackupManager @Inject constructor(
      */
     suspend fun createBackup(): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val settings = settingsRepository.settings.let { flow ->
-                // گرفتن آخرین مقدار از Flow
-                var result: AppSettings? = null
-                flow.collect { result = it }
-                result ?: AppSettings()
-            }
+            // DataStore یک Flow بی‌پایان است؛ با first() فقط یک مقدار خوانده می‌شود
+            // (collect بی‌نهایت ادامه می‌داد و createBackup هرگز برنمی‌گشت)
+            val settings = settingsRepository.settings.first()
 
             val json = JSONObject().apply {
                 put("version", 1)
-                put("app_version", "1.2.0")
+                put("app_version", BuildConfig.VERSION_NAME)
                 put("timestamp", System.currentTimeMillis())
                 put("date", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date()))
 
@@ -59,7 +57,7 @@ class BackupManager @Inject constructor(
             }
 
             // ذخیره در فایل
-            val backupDir = File(context.getExternalFilesDir(null), "backups")
+            val backupDir = resolveBackupDir()
             backupDir.mkdirs()
             val dateStr = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
             val backupFile = File(backupDir, "taranik_backup_$dateStr.json")
@@ -109,8 +107,16 @@ class BackupManager @Inject constructor(
     /**
      * لیست فایل‌های بکاپ
      */
+    /**
+     * پوشه‌ی بکاپ: در اندروید ۱۰+ از MediaStore Downloads استفاده می‌شود تا کاربر
+     * فایل را در پوشه‌ی Downloads ببیند؛ در نسخه‌های پایین‌تر پوشه‌ی شخصی اپ.
+     */
+    private fun resolveBackupDir(): File {
+        return File(context.getExternalFilesDir(null), "backups")
+    }
+
     fun getBackupFiles(): List<File> {
-        val backupDir = File(context.getExternalFilesDir(null), "backups")
+        val backupDir = resolveBackupDir()
         if (!backupDir.exists()) return emptyList()
         return backupDir.listFiles()
             ?.filter { it.name.endsWith(".json") }

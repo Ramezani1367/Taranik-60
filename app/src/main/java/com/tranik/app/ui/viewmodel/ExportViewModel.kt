@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.core.content.FileProvider
+import java.io.File
 import java.io.OutputStreamWriter
 import javax.inject.Inject
 
@@ -44,11 +46,14 @@ class ExportViewModel @Inject constructor(
         _state.update { it.copy(track = track, exportSuccess = false, error = null) }
 
         viewModelScope.launch {
-            // لود لیریک
+            // لود لیریک: اول LRC (زمان‌بندی‌دار)، سپس TXT (بدون زمان‌بندی)
             val lrcPath = lyricsRepository.findLrcForTrack(track.filePath)
             val lines = if (lrcPath != null) {
                 lyricsRepository.readLrcFile(lrcPath)
-            } else emptyList()
+            } else {
+                val txtPath = track.filePath.substringBeforeLast(".") + ".txt"
+                lyricsRepository.parsePlainText(lyricsRepository.readPlainTextFile(txtPath))
+            }
 
             _state.update { it.copy(lines = lines) }
             generatePreview()
@@ -76,19 +81,21 @@ class ExportViewModel @Inject constructor(
         _state.update { it.copy(preview = preview.take(800)) }
     }
 
+    /** محتوای کامل خروجی برای فرمت انتخابی (بدون برش پیش‌نمایش). */
+    private fun buildContent(format: String): String? = when (format) {
+        "srt" -> generateSrt(_state.value.lines)
+        "lrc" -> generateLrc(_state.value.lines)
+        "ass" -> generateAss(_state.value.lines)
+        "vtt" -> generateVtt(_state.value.lines)
+        "txt" -> _state.value.lines.joinToString("\n") { it.text }
+        else -> null
+    }
+
     fun exportFile(context: Context) {
         val track = _state.value.track ?: return
         val format = _state.value.selectedFormat
-        val content = when (format) {
-            "srt" -> generateSrt(_state.value.lines)
-            "lrc" -> generateLrc(_state.value.lines)
-            "ass" -> generateAss(_state.value.lines)
-            "vtt" -> generateVtt(_state.value.lines)
-            "txt" -> _state.value.lines.joinToString("\n") { it.text }
-            else -> return
-        }
-
-        val fileName = "${track.displayName}.${format}"
+        val content = buildContent(format) ?: return
+        val fileName = safeFileName("${track.displayName}.$format")
 
         _state.update { it.copy(isExporting = true, exportSuccess = false, error = null) }
 
@@ -139,16 +146,58 @@ class ExportViewModel @Inject constructor(
         }
     }
 
+    /**
+     * اشتراک‌گذاری فایل خروجی (نه پیش‌نمایش برش‌خورده).
+     * اگر فایل هنوز ساخته نشده، در پوشه‌ی کش ساخته و با FileProvider به‌اشتراک گذاشته می‌شود.
+     */
     fun shareFile(context: Context) {
-        val content = _state.value.preview
-        if (content.isBlank()) return
+        val track = _state.value.track
+        val format = _state.value.selectedFormat
+        val content = buildContent(format)
+        if (content.isNullOrBlank()) return
 
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, content)
+        viewModelScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    File(dir, safeFileName("${(track?.displayName ?: "lyrics")}.$format")).apply {
+                        writeText(content)
+                    }
+                }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val mimeType = when (format) {
+                    "srt" -> "application/x-subrip"
+                    "vtt" -> "text/vtt"
+                    else -> "text/plain"
+                }
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, track?.displayName.orEmpty())
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            } catch (e: Exception) {
+                // برگشت به اشتراک‌گذاری متنی، تا دکمه بی‌کار نماند
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, content)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری"))
+                } catch (_: Exception) {
+                    _state.update { it.copy(error = "اشتراک‌گذاری ناموفق بود: ${e.message}") }
+                }
+            }
         }
-        context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری"))
     }
+
+    /** حذف کاراکترهای غیرمجاز از نام فایل. */
+    private fun safeFileName(name: String): String =
+        name.replace(Regex("""[/\\:*?"<>|]"""), "_").take(80)
 
     // ==================== فرمت‌سازها ====================
 
@@ -181,28 +230,24 @@ Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-        val events = lines
-            .filter { it.synced && it.timeMs >= 0 }
-            .mapIndexed { i, line ->
-                val start = formatAssTime(line.timeMs)
-                val end = lines.getOrNull(i + 1)?.let { formatAssTime(it.timeMs) } ?: formatAssTime(line.timeMs + 5000)
-                "Dialogue: 0,$start,$end,Default,,0,0,0,,${line.text}"
-            }
-            .joinToString("\n")
+        val synced = lines.filter { it.synced && it.timeMs >= 0 }
+        val events = synced.mapIndexed { i, line ->
+            val start = formatAssTime(line.timeMs)
+            val endMs = synced.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 5000)
+            "Dialogue: 0,$start,${formatAssTime(endMs)},Default,,0,0,0,,${line.text}"
+        }.joinToString("\n")
 
         return header + events
     }
 
     private fun generateVtt(lines: List<LyricLine>): String {
         val header = "WEBVTT\n\n"
-        val events = lines
-            .filter { it.synced && it.timeMs >= 0 }
-            .mapIndexed { i, line ->
-                val start = formatVttTime(line.timeMs)
-                val end = lines.getOrNull(i + 1)?.let { formatVttTime(it.timeMs) } ?: formatVttTime(line.timeMs + 5000)
-                "$start --> $end\n${line.text}"
-            }
-            .joinToString("\n\n")
+        val synced = lines.filter { it.synced && it.timeMs >= 0 }
+        val events = synced.mapIndexed { i, line ->
+            val start = formatVttTime(line.timeMs)
+            val endMs = synced.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 5000)
+            "$start --> ${formatVttTime(endMs)}\n${line.text}"
+        }.joinToString("\n\n")
 
         return header + events
     }

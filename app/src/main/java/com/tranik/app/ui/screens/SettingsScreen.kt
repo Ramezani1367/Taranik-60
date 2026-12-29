@@ -21,7 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tranik.app.R
 import com.tranik.app.ui.theme.*
+import androidx.compose.ui.res.stringResource
 import com.tranik.app.ui.viewmodel.SettingsViewModel
 
 @Composable
@@ -33,11 +35,24 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showAboutDialog by remember { mutableStateOf(false) }
     var showBugReportDialog by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var showFoldersDialog by remember { mutableStateOf(false) }
+
+    // پیام نتیجه‌ی عملیات (بکاپ/بازیابی/حذف)
+    LaunchedEffect(state.message, state.error) {
+        val text = state.message ?: state.error
+        if (text != null) {
+            android.widget.Toast
+                .makeText(context, text, android.widget.Toast.LENGTH_LONG)
+                .show()
+            vm.consumeMessage()
+        }
+    }
 
     LazyColumn(
         Modifier
             .fillMaxSize()
-            .background(DarkBg)
+            .background(Bg)
             .padding(horizontal = 18.dp)
     ) {
 
@@ -46,9 +61,9 @@ fun SettingsScreen(
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "بازگشت", tint = Text2)
+                    Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.content_back), tint = TextSecondary)
                 }
-                Text("تنظیمات", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Text1)
+                Text(stringResource(R.string.settings_title), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             }
             Spacer(Modifier.height(20.dp))
         }
@@ -56,18 +71,18 @@ fun SettingsScreen(
         // Version Card
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkBg2),
+                colors = CardDefaults.cardColors(containerColor = Surface),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Row(
                     Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.MusicNote, contentDescription = "آیکون اپ", tint = Accent, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Default.MusicNote, contentDescription = stringResource(R.string.app_icon), tint = Accent, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("ترانیک", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Text1)
-                        Text("نسخه ${state.versionName}", fontSize = 12.sp, color = Text4)
+                        Text(stringResource(R.string.app_name), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text(stringResource(R.string.app_version, state.versionName), fontSize = 12.sp, color = TextHint)
                     }
                 }
             }
@@ -75,13 +90,18 @@ fun SettingsScreen(
         }
 
         // === ظاهر ===
-        item { SectionHeader("ظاهر") }
+        item { SectionHeader(stringResource(R.string.settings_appearance)) }
 
         item {
-            Text("تم", fontSize = 13.sp, color = Text2)
+            Text(stringResource(R.string.settings_theme), fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("dark" to "🌙 تاریک", "light" to "☀️ روشن", "system" to "🔄 سیستم").forEach { (key, label) ->
+                val themeOptions = listOf(
+                    "dark" to "🌙 " + stringResource(R.string.theme_dark),
+                    "light" to "☀️ " + stringResource(R.string.theme_light),
+                    "system" to "🔄 " + stringResource(R.string.theme_system),
+                )
+                themeOptions.forEach { (key, label) ->
                     FilterChip(
                         selected = state.theme == key,
                         onClick = { vm.setTheme(key) },
@@ -94,13 +114,13 @@ fun SettingsScreen(
         }
 
         // === کتابخانه ===
-        item { SectionHeader("کتابخانه") }
+        item { SectionHeader(stringResource(R.string.settings_library)) }
 
         item {
             SettingsItem(
                 icon = Icons.Default.DeleteSweep,
-                title = "پاک‌سازی کش",
-                subtitle = "حجم: ${state.cacheSize}",
+                title = stringResource(R.string.settings_cache),
+                subtitle = stringResource(R.string.settings_cache_sub, state.cacheSize),
                 onClick = { vm.clearCache(context) }
             )
             Spacer(Modifier.height(4.dp))
@@ -109,7 +129,7 @@ fun SettingsScreen(
         item {
             SettingsSwitch(
                 icon = Icons.Default.Sync,
-                title = "همگام‌سازی خودکار",
+                title = stringResource(R.string.settings_auto_sync),
                 checked = state.autoSync,
                 onCheckedChange = { vm.setAutoSync(it) }
             )
@@ -119,21 +139,64 @@ fun SettingsScreen(
         item {
             SettingsSwitch(
                 icon = Icons.Default.Image,
-                title = "دانلود خودکار کاور",
+                title = stringResource(R.string.settings_download_covers),
                 checked = state.downloadCovers,
                 onCheckedChange = { vm.setDownloadCovers(it) }
             )
             Spacer(Modifier.height(16.dp))
         }
 
+        // === کتابخانه ===
+        item { SectionHeader(stringResource(R.string.settings_library)) }
+
+        item {
+            SettingsItem(
+                icon = Icons.Default.FolderOpen,
+                title = stringResource(R.string.settings_scan_folders),
+                subtitle = if (state.scanFolders.isEmpty()) stringResource(R.string.settings_scan_folders_all)
+                else stringResource(R.string.settings_scan_folders_count, state.scanFolders.size),
+                onClick = {
+                    vm.loadScanFolderOptions()
+                    showFoldersDialog = true
+                }
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+
+        // === پشتیبان‌گیری ===
+        item { SectionHeader(stringResource(R.string.settings_backup)) }
+
+        item {
+            SettingsItem(
+                icon = Icons.Default.SaveAlt,
+                title = stringResource(R.string.settings_create_backup),
+                subtitle = if (state.isBusy) stringResource(R.string.tag_saving) else stringResource(R.string.settings_create_backup_sub),
+                onClick = { vm.createBackup() }
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+
+        item {
+            SettingsItem(
+                icon = Icons.Default.SettingsBackupRestore,
+                title = stringResource(R.string.settings_restore_backup),
+                subtitle = stringResource(R.string.settings_backup_count, state.backupFiles.size),
+                onClick = {
+                    vm.refreshBackups()
+                    showBackupDialog = true
+                }
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+
         // === درباره ===
-        item { SectionHeader("درباره") }
+        item { SectionHeader(stringResource(R.string.settings_about)) }
 
         item {
             SettingsItem(
                 icon = Icons.Default.Info,
-                title = "درباره ترانیک",
-                subtitle = "نسخه ${state.versionName} • ساخته شده با ❤️",
+                title = stringResource(R.string.settings_about_title),
+                subtitle = stringResource(R.string.settings_about_sub, state.versionName),
                 onClick = { showAboutDialog = true }
             )
             Spacer(Modifier.height(4.dp))
@@ -142,8 +205,8 @@ fun SettingsScreen(
         item {
             SettingsItem(
                 icon = Icons.Default.BugReport,
-                title = "گزارش باگ",
-                subtitle = "ارسال بازخورد",
+                title = stringResource(R.string.settings_bug_report),
+                subtitle = stringResource(R.string.settings_bug_report_sub),
                 onClick = { showBugReportDialog = true }
             )
             Spacer(Modifier.height(4.dp))
@@ -152,8 +215,8 @@ fun SettingsScreen(
         item {
             SettingsItem(
                 icon = Icons.Default.Star,
-                title = "امتیازدهی",
-                subtitle = "در کافه بازار امتیاز بده",
+                title = stringResource(R.string.settings_rate),
+                subtitle = stringResource(R.string.settings_rate_sub),
                 onClick = { openStorePage(context) }
             )
             Spacer(Modifier.height(4.dp))
@@ -162,8 +225,8 @@ fun SettingsScreen(
         item {
             SettingsItem(
                 icon = Icons.Default.Share,
-                title = "اشتراک‌گذاری",
-                subtitle = "معرفی ترانیک به دوستان",
+                title = stringResource(R.string.settings_share),
+                subtitle = stringResource(R.string.settings_share_sub),
                 onClick = { shareApp(context) }
             )
         }
@@ -173,20 +236,142 @@ fun SettingsScreen(
     if (showAboutDialog) {
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
-            title = { Text("درباره ترانیک") },
+            title = { Text(stringResource(R.string.settings_about_title)) },
             text = {
                 Column {
-                    Text("ترانیک نسخه ${state.versionName}", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.app_version, state.versionName), fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("پلیر موسیقی فارسی با قابلیت ویرایش تگ، همگام‌سازی لیریک، ترجمه AI و خروجی زیرنویس.")
+                    Text(stringResource(R.string.about_body))
                     Spacer(Modifier.height(8.dp))
-                    Text("ساخته شده با ❤️ در ایران", color = Text3, fontSize = 12.sp)
+                    Text(stringResource(R.string.about_made_in), color = TextTertiary, fontSize = 12.sp)
                     Spacer(Modifier.height(4.dp))
-                    Text("تکنولوژی: Kotlin, Jetpack Compose, Hilt, MediaStore", color = Text4, fontSize = 11.sp)
+                    Text(stringResource(R.string.about_tech), color = TextHint, fontSize = 11.sp)
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) { Text("بستن") }
+                TextButton(onClick = { showAboutDialog = false }) { Text(stringResource(R.string.close)) }
+            }
+        )
+    }
+
+    // ✅ Scan Folders Dialog
+    if (showFoldersDialog) {
+        AlertDialog(
+            onDismissRequest = { showFoldersDialog = false },
+            title = { Text(stringResource(R.string.settings_scan_folders)) },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp)) {
+                    if (state.isLoadingFolders) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Accent
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.settings_loading_folders), fontSize = 13.sp, color = TextTertiary)
+                        }
+                    } else if (state.availableFolders.isEmpty()) {
+                        Text(stringResource(R.string.settings_scan_folders_empty), color = TextTertiary, fontSize = 13.sp)
+                    } else {
+                        Text(
+                            stringResource(R.string.settings_scan_folders_hint),
+                            fontSize = 12.sp,
+                            color = TextHint,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        state.availableFolders.forEach { (path, count) ->
+                            val checked = path in state.scanFolders
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { vm.toggleScanFolder(path, !checked) }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { vm.toggleScanFolder(path, it) },
+                                    colors = CheckboxDefaults.colors(checkedColor = Accent)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        path.substringAfterLast("/"),
+                                        fontSize = 13.sp,
+                                        color = TextPrimary,
+                                        maxLines = 1
+                                    )
+                                    Text(path, fontSize = 10.sp, color = TextHint, maxLines = 1)
+                                }
+                                Text(stringResource(R.string.track_count, count), fontSize = 11.sp, color = TextTertiary)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.clearScanFolders() }) { Text(stringResource(R.string.settings_scan_folders_all)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFoldersDialog = false }) { Text(stringResource(R.string.close)) }
+            }
+        )
+    }
+
+    // ✅ Backup Dialog
+    if (showBackupDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackupDialog = false },
+            title = { Text(stringResource(R.string.settings_restore_backup)) },
+            text = {
+                Column(Modifier.heightIn(max = 320.dp)) {
+                    if (state.backupFiles.isEmpty()) {
+                        Text(stringResource(R.string.backup_none), color = TextTertiary, fontSize = 13.sp)
+                    } else {
+                        state.backupFiles.forEach { path ->
+                            val name = path.substringAfterLast("/")
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        vm.restoreBackup(path)
+                                        showBackupDialog = false
+                                    }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, fontSize = 13.sp, color = TextPrimary, maxLines = 1)
+                                    Text(path, fontSize = 10.sp, color = TextHint, maxLines = 1)
+                                }
+                                IconButton(onClick = { vm.deleteBackup(path) }) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = stringResource(R.string.delete),
+                                        tint = Error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.createBackup() }) { Text(stringResource(R.string.new_backup)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBackupDialog = false }) { Text(stringResource(R.string.close)) }
             }
         )
     }
@@ -195,27 +380,27 @@ fun SettingsScreen(
     if (showBugReportDialog) {
         AlertDialog(
             onDismissRequest = { showBugReportDialog = false },
-            title = { Text("گزارش باگ") },
+            title = { Text(stringResource(R.string.settings_bug_report)) },
             text = {
                 Column {
-                    Text("لطفاً باگ رو با جزئیات توضیح بده:")
+                    Text(stringResource(R.string.bug_intro))
                     Spacer(Modifier.height(8.dp))
-                    Text("• چه مرحله‌ای اتفاق افتاد؟", fontSize = 13.sp)
-                    Text("• چه خطایی دیدی؟", fontSize = 13.sp)
-                    Text("• مدل گوشی و نسخه اندروید", fontSize = 13.sp)
+                    Text(stringResource(R.string.bug_step), fontSize = 13.sp)
+                    Text(stringResource(R.string.bug_error), fontSize = 13.sp)
+                    Text(stringResource(R.string.bug_device), fontSize = 13.sp)
                     Spacer(Modifier.height(12.dp))
-                    Text("از طریق ایمیل ارسال میشه:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(stringResource(R.string.bug_via_email), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text("taranik.app@gmail.com", color = Accent, fontSize = 14.sp)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    sendBugReportEmail(context)
+                    sendBugReportEmail(context, state.versionName)
                     showBugReportDialog = false
-                }) { Text("ارسال ایمیل") }
+                }) { Text(stringResource(R.string.send_email)) }
             },
             dismissButton = {
-                TextButton(onClick = { showBugReportDialog = false }) { Text("انصراف") }
+                TextButton(onClick = { showBugReportDialog = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -234,17 +419,20 @@ private fun openStorePage(context: Context) {
 private fun shareApp(context: Context) {
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "ترانیک - پلیر موسیقی فارسی")
-        putExtra(Intent.EXTRA_TEXT, "ترانیک رو امتحان کن! پلیر موسیقی با ویرایش تگ و لیریک و ترجمه AI\nhttps://play.google.com/store/apps/details?id=com.tranik.app")
+        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.share_subject))
+        putExtra(Intent.EXTRA_TEXT, context.getString(R.string.share_body))
     }
-    context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری ترانیک"))
+    context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_chooser)))
 }
 
-private fun sendBugReportEmail(context: Context) {
+private fun sendBugReportEmail(context: Context, versionName: String) {
     val intent = Intent(Intent.ACTION_SENDTO).apply {
         data = Uri.parse("mailto:taranik.app@gmail.com")
-        putExtra(Intent.EXTRA_SUBJECT, "گزارش باگ - ترانیک")
-        putExtra(Intent.EXTRA_TEXT, "سلام، یه باگ پیدا کردم:\n\nمراحل:\n\nخطا:\n\nمدل گوشی:\nنسخه اندروید:\nنسخه اپ: 1.2.0")
+        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.bug_subject))
+        putExtra(
+            Intent.EXTRA_TEXT,
+            context.getString(R.string.bug_body, versionName)
+        )
     }
     try {
         context.startActivity(intent)
@@ -255,7 +443,7 @@ private fun sendBugReportEmail(context: Context) {
 
 @Composable
 private fun SectionHeader(title: String) {
-    Text(title, fontSize = 12.sp, color = Text4, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 8.dp))
+    Text(title, fontSize = 12.sp, color = TextHint, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 @Composable
@@ -264,22 +452,22 @@ private fun SettingsItem(icon: ImageVector, title: String, subtitle: String, onC
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onClick() }.padding(horizontal = 4.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = title, tint = Text2, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = title, tint = TextSecondary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, color = Text1)
-            Text(subtitle, fontSize = 11.sp, color = Text4)
+            Text(title, fontSize = 14.sp, color = TextPrimary)
+            Text(subtitle, fontSize = 11.sp, color = TextHint)
         }
-        Icon(Icons.Default.ChevronRight, contentDescription = "بیشتر", tint = Text4, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.ChevronRight, contentDescription = stringResource(R.string.content_more), tint = TextHint, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
 private fun SettingsSwitch(icon: ImageVector, title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = title, tint = Text2, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = title, tint = TextSecondary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
-        Text(title, fontSize = 14.sp, color = Text1, modifier = Modifier.weight(1f))
+        Text(title, fontSize = 14.sp, color = TextPrimary, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
     }
 }

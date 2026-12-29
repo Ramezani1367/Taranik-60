@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,6 +7,16 @@ plugins {
     id("com.google.dagger.hilt.android")
     id("kotlin-parcelize")
 }
+
+// ── امضای ریلیز از keystore.properties (خارج از کنترل نسخه) ──
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+val hasReleaseKeystore = keystoreProperties.getProperty("storeFile") != null
 
 android {
     namespace = "com.tranik.app"
@@ -18,11 +30,29 @@ android {
         versionName = "1.2.0"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // امضای ریلیز فقط وقتی keystore.properties موجود باشد فعال می‌شود
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        debug {
+            isMinifyEnabled = false
         }
     }
 
@@ -37,15 +67,31 @@ android {
 
     buildFeatures {
         compose = true
+        // BuildConfig برای خواندن نسخه‌ی اپ از یک منبع واحد
+        buildConfig = true
     }
 
     composeOptions {
+        // جفت سازگار: Kotlin 1.9.23 ↔ Compose Compiler 1.5.11
         kotlinCompilerExtensionVersion = "1.5.11"
+    }
+
+    testOptions {
+        unitTests {
+            // محیط‌های کم‌حافظه: یک نخ تست با(heap کوچک‌تر
+            all {
+                it.maxParallelForks = 1
+                it.maxHeapSize = "512m"
+                it.forkEvery = 200
+            }
+        }
     }
 
     lint {
         disable += "MissingClass"
-        abortOnError = false
+        // خطاهای lint باعث شکست بیلد می‌شوند تا مشکلات نادیده نمانند
+        abortOnError = true
+        warningsAsErrors = false
     }
 }
 
@@ -77,7 +123,7 @@ dependencies {
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
-    // MediaStore
+    // MediaSession (کنترل از صفحه‌قفل / هدفون)
     implementation("androidx.media:media:1.7.0")
 
     // ID3 Tag editing
@@ -92,8 +138,4 @@ dependencies {
 
     // Coil
     implementation("io.coil-kt:coil-compose:2.6.0")
-
-    // Foreground Service
-    implementation("androidx.media3:media3-session:1.2.1")
-    implementation("androidx.media3:media3-exoplayer:1.2.1")
 }

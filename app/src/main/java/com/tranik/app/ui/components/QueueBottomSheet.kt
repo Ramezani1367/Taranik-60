@@ -19,11 +19,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.tranik.app.R
 import com.tranik.app.data.model.Track
 import com.tranik.app.ui.theme.*
+import com.tranik.app.ui.viewmodel.RepeatMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,13 +35,13 @@ fun QueueBottomSheet(
     currentIndex: Int,
     isPlaying: Boolean,
     shuffleEnabled: Boolean,
-    repeatMode: String,
+    repeatMode: RepeatMode,
     onTrackClick: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = DarkBg2,
+        containerColor = Surface,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -48,16 +51,25 @@ fun QueueBottomSheet(
                 Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("صف پخش", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Text1)
+                Text(stringResource(R.string.queue_title), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Spacer(Modifier.weight(1f))
-                Text("${queue.size} آهنگ", fontSize = 12.sp, color = Text4)
+                Text(stringResource(R.string.track_count, queue.size), fontSize = 12.sp, color = TextHint)
                 if (shuffleEnabled) {
                     Spacer(Modifier.width(8.dp))
                     Icon(Icons.Default.Shuffle, null, tint = Accent, modifier = Modifier.size(16.dp))
                 }
+                if (repeatMode != RepeatMode.OFF) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        if (repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                        contentDescription = stringResource(if (repeatMode == RepeatMode.ONE) R.string.repeat_one else R.string.repeat_all),
+                        tint = Accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
 
-            Divider(color = DarkBg3, thickness = 1.dp)
+            Divider(color = SurfaceVariant, thickness = 1.dp)
 
             // Queue List
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
@@ -88,7 +100,7 @@ fun QueueBottomSheet(
                             } else {
                                 Text(
                                     "${index + 1}",
-                                    fontSize = 12.sp, color = Text4
+                                    fontSize = 12.sp, color = TextHint
                                 )
                             }
                         }
@@ -115,7 +127,7 @@ fun QueueBottomSheet(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
-                                Box(Modifier.fillMaxSize().background(DarkBg3), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxSize().background(SurfaceVariant), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Default.MusicNote, null, tint = Accent.copy(0.5f), modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -128,17 +140,17 @@ fun QueueBottomSheet(
                                 track.displayName,
                                 fontSize = 14.sp,
                                 fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isCurrent) Accent2 else Text1,
+                                color = if (isCurrent) AccentAlt else TextPrimary,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 track.displayArtist,
-                                fontSize = 12.sp, color = Text3,
+                                fontSize = 12.sp, color = TextTertiary,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        Text(track.duration, fontSize = 12.sp, color = Text4)
+                        Text(track.duration, fontSize = 12.sp, color = TextHint)
                     }
                 }
             }

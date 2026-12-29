@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.tranik.app.data.model.LyricLine
 import com.tranik.app.data.repository.LyricsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,8 +36,21 @@ class SyncViewModel @Inject constructor(
 
     private val undoStack = mutableListOf<List<LyricLine>>()
 
+    /**
+     * بارگذاری خطوط برای همگام‌سازی.
+     * اگر خطوط از قبل زمان‌بندی دارند (حالت LRC) زمان‌ها حفظ می‌شوند؛
+     * در غیر این صورت از متن خالص خطوط بدون زمان ساخته می‌شوند.
+     */
+    fun loadLyrics(lines: List<LyricLine>) {
+        if (lines.isEmpty()) return
+        startSync(lines)
+    }
+
     fun loadLyrics(rawText: String) {
-        val lines = lyricsRepository.parsePlainText(rawText)
+        loadLyrics(lyricsRepository.parseLrcText(rawText).ifEmpty { lyricsRepository.parsePlainText(rawText) })
+    }
+
+    private fun startSync(lines: List<LyricLine>) {
         undoStack.clear()
         _state.update {
             it.copy(
@@ -117,9 +132,10 @@ class SyncViewModel @Inject constructor(
     }
 
     fun exportLrc(trackPath: String) {
-        viewModelScope.launch {
+        val lines = _state.value.lines
+        viewModelScope.launch(Dispatchers.IO) {
             val lrcPath = lyricsRepository.createLrcForTrack(trackPath)
-            val result = lyricsRepository.saveLrcFile(lrcPath, _state.value.lines)
+            val result = lyricsRepository.saveLrcFile(lrcPath, lines)
             _state.update {
                 it.copy(
                     saveResult = result.getOrNull(),

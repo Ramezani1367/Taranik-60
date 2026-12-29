@@ -18,7 +18,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
+import com.tranik.app.R
 import com.tranik.app.data.model.Track
 import com.tranik.app.ui.theme.*
 import com.tranik.app.ui.viewmodel.ExportViewModel
@@ -39,11 +41,11 @@ fun ExportScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val formats = listOf(
-        ExportFormatOption("SRT", "srt", "SubRip — سازگار با اکثر پلیرها"),
-        ExportFormatOption("LRC", "lrc", "Lyrics — فرمت استاندارد لیریک"),
-        ExportFormatOption("ASS", "ass", "Advanced SubStation — با استایل"),
-        ExportFormatOption("VTT", "vtt", "WebVTT — برای وب"),
-        ExportFormatOption("TXT", "txt", "متن ساده — بدون زمان‌بندی")
+        ExportFormatOption("SRT", "srt", stringResource(R.string.format_srt_desc)),
+        ExportFormatOption("LRC", "lrc", stringResource(R.string.format_lrc_desc)),
+        ExportFormatOption("ASS", "ass", stringResource(R.string.format_ass_desc)),
+        ExportFormatOption("VTT", "vtt", stringResource(R.string.format_vtt_desc)),
+        ExportFormatOption("TXT", "txt", stringResource(R.string.format_txt_desc))
     )
 
     // لود ترک
@@ -54,16 +56,16 @@ fun ExportScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(DarkBg)
+            .background(Bg)
             .padding(18.dp)
     ) {
 
         // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "بازگشت", tint = Text2)
+                Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back), tint = TextSecondary)
             }
-            Text("خروجی زیرنویس", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Text1)
+            Text(stringResource(R.string.export_title), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -71,27 +73,27 @@ fun ExportScreen(
         // Track Info
         currentTrack?.let { track ->
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkBg2),
+                colors = CardDefaults.cardColors(containerColor = Surface),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.MusicNote, contentDescription = "آهنگ", tint = Accent)
+                    Icon(Icons.Default.MusicNote, contentDescription = stringResource(R.string.content_song), tint = Accent)
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text(track.displayName, fontSize = 13.sp, color = Text1)
+                        Text(track.displayName, fontSize = 13.sp, color = TextPrimary)
                         Text(
-                            "${state.lines.size} خط • ${state.lines.count { it.synced }} زمان‌بندی شده",
-                            fontSize = 11.sp, color = Text4
+                            stringResource(R.string.export_line_count, state.lines.size, state.lines.count { it.synced }),
+                            fontSize = 11.sp, color = TextHint
                         )
                     }
                 }
             }
-        } ?: Text("آهنگی انتخاب نشده", color = Text4, fontSize = 13.sp)
+        } ?: Text(stringResource(R.string.export_no_track), color = TextHint, fontSize = 13.sp)
 
         Spacer(Modifier.height(16.dp))
 
         // Format Selection
-        Text("فرمت خروجی", fontSize = 13.sp, color = Text2, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.export_format_title), fontSize = 13.sp, color = TextSecondary, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
 
         formats.forEach { format ->
@@ -111,8 +113,8 @@ fun ExportScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(format.name, fontSize = 14.sp, color = Text1, fontWeight = FontWeight.SemiBold)
-                    Text(format.description, fontSize = 11.sp, color = Text4)
+                    Text(format.name, fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(format.description, fontSize = 11.sp, color = TextHint)
                 }
             }
         }
@@ -122,20 +124,20 @@ fun ExportScreen(
         // Preview
         if (state.preview.isNotBlank()) {
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkBg2),
+                colors = CardDefaults.cardColors(containerColor = Surface),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Preview, contentDescription = "پیش‌نمایش", tint = Text4, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Preview, contentDescription = stringResource(R.string.export_preview), tint = TextHint, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("پیش‌نمایش", fontSize = 12.sp, color = Text4)
+                        Text(stringResource(R.string.export_preview), fontSize = 12.sp, color = TextHint)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         state.preview,
-                        fontSize = 11.sp, color = Text2,
+                        fontSize = 11.sp, color = TextSecondary,
                         fontFamily = FontFamily.Monospace, lineHeight = 16.sp
                     )
                 }
@@ -159,7 +161,7 @@ fun ExportScreen(
             } else {
                 Icon(Icons.Default.Download, null)
                 Spacer(Modifier.width(8.dp))
-                Text("دانلود فایل ${state.selectedFormat.uppercase()}", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.export_action, state.selectedFormat.uppercase()), fontWeight = FontWeight.Bold)
             }
         }
 
@@ -172,9 +174,9 @@ fun ExportScreen(
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.Share, contentDescription = "اشتراک", modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Share, contentDescription = stringResource(R.string.export_share), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("اشتراک", fontSize = 13.sp)
+                Text(stringResource(R.string.export_share), fontSize = 13.sp)
             }
             OutlinedButton(
                 onClick = {
@@ -184,9 +186,9 @@ fun ExportScreen(
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "کپی", modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.export_copy), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("کپی", fontSize = 13.sp)
+                Text(stringResource(R.string.export_copy), fontSize = 13.sp)
             }
         }
 
@@ -194,13 +196,13 @@ fun ExportScreen(
         if (state.exportSuccess) {
             Spacer(Modifier.height(8.dp))
             Card(
-                colors = CardDefaults.cardColors(containerColor = Green.copy(0.15f)),
+                colors = CardDefaults.cardColors(containerColor = Success.copy(0.15f)),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = "موفق", tint = Green, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.content_check), tint = Success, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("فایل ذخیره شد در Downloads ✓", color = Green, fontSize = 13.sp)
+                    Text(stringResource(R.string.export_saved), color = Success, fontSize = 13.sp)
                 }
             }
         }
@@ -208,13 +210,13 @@ fun ExportScreen(
         state.error?.let { err ->
             Spacer(Modifier.height(8.dp))
             Card(
-                colors = CardDefaults.cardColors(containerColor = Red.copy(0.15f)),
+                colors = CardDefaults.cardColors(containerColor = Error.copy(0.15f)),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Error, contentDescription = "خطا", tint = Red, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Error, contentDescription = stringResource(R.string.content_error), tint = Error, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(err, color = Red, fontSize = 13.sp)
+                    Text(err, color = Error, fontSize = 13.sp)
                 }
             }
         }

@@ -1,11 +1,250 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- ═══════════ برنامه ═══════════ -->
     <string name="app_name">ترانیک</string>
+    <string name="app_tagline">پلیر موسیقی فارسی</string>
+
+    <!-- ═══════════ نوتیفیکیشن ═══════════ -->
     <string name="notification_channel_name">پخش موسیقی</string>
     <string name="notification_channel_description">کنترل پخش موسیقی با نمایش لیریک</string>
     <string name="player_notification_title">ترانیک در حال پخش</string>
-    <string name="permission_required">اجازه دسترسی به فایل‌های صوتی لازم است</string>
+
+    <!-- ═══════════ مجوزها ═══════════ -->
+    <string name="permission_required">برای دسترسی به آهنگ‌ها، اجازه خواندن فایل‌های صوتی لازم است</string>
     <string name="permission_grant">اجازه دسترسی</string>
+
+    <!-- ═══════════ ناوبری ═══════════ -->
+    <string name="nav_library">کتابخانه</string>
+    <string name="nav_player">پلیر</string>
+    <string name="nav_edit">ادیت</string>
+    <string name="nav_lyrics">لایریک</string>
+    <string name="nav_sync">همگام</string>
+    <string name="nav_settings">تنظیمات</string>
+
+    <!-- ═══════════ کتابخانه ═══════════ -->
     <string name="no_tracks_found">آهنگی یافت نشد</string>
     <string name="search_hint">جستجو در آهنگ‌ها…</string>
+    <string name="track_count">%1$d آهنگ</string>
+    <string name="has_lyrics">لایریک</string>
+    <string name="no_lyrics">بدون لیریک</string>
+    <string name="tag_clean">تگ تمیز</string>
+    <string name="tag_dirty">کثیف</string>
+    <string name="content_refresh">بازنشانی</string>
+    <string name="content_search">جستجو</string>
+    <string name="content_clear">پاک کردن</string>
+    <string name="content_folder">پوشه</string>
+    <string name="content_more_options">گزینه‌های بیشتر</string>
+
+    <!-- ═══════════ پلیر ═══════════ -->
+    <string name="player_title">ترانیک پلیر</string>
+    <string name="queue_title">صف پخش</string>
+    <string name="content_queue">صف پخش</string>
+    <string name="content_play">پخش</string>
+    <string name="content_pause">توقف</string>
+    <string name="content_next">آهنگ بعد</string>
+    <string name="content_previous">آهنگ قبلی</string>
+    <string name="content_shuffle">پخش تصادفی</string>
+    <string name="repeat_off">تکرار خاموش</string>
+    <string name="repeat_all">تکرار همه</string>
+    <string name="repeat_one">تکرار یکی</string>
+    <string name="content_translate">ترجمه</string>
+    <string name="content_export">خروجی زیرنویس</string>
+    <string name="karaoke">هم‌خوانی</string>
+
+    <!-- ═══════════ ویرایش تگ ═══════════ -->
+    <string name="tag_editor_title">ویرایش تگ</string>
+    <string name="tag_title">عنوان</string>
+    <string name="tag_artist">هنرمند</string>
+    <string name="tag_album">آلبوم</string>
+    <string name="tag_album_artist">هنرمند آلبوم</string>
+    <string name="tag_year">سال</string>
+    <string name="tag_genre">ژانر</string>
+    <string name="tag_composer">آهنگساز</string>
+    <string name="tag_comment">نظر</string>
+    <string name="tag_track_number">شماره آهنگ</string>
+    <string name="tag_lyrics">متن آهنگ</string>
+    <string name="tag_save">ذخیره تگ‌ها</string>
+    <string name="tag_saving">در حال ذخیره…</string>
+    <string name="dirty_tags_found">%1$d تگ نامرتب پیدا شد</string>
+    <string name="clean_all">پاک‌سازی همه</string>
+
+    <!-- ═══════════ لیریک و همگام‌سازی ═══════════ -->
+    <string name="lyrics_title">ویرایش لیریک</string>
+    <string name="lyrics_placeholder">متن آهنگ را اینجا بنویسید…</string>
+    <string name="lrc_format">فرمت LRC (با زمان‌بندی)</string>
+    <string name="lyrics_save">ذخیره لیریک</string>
+    <string name="sync">همگام‌سازی</string>
+    <string name="sync_title">همگام‌سازی زمان‌بندی</string>
+    <string name="sync_progress">%1$d / %2$d ثبت شد</string>
+    <string name="sync_stamp">ثبت زمان</string>
+    <string name="sync_undo">بازگشت</string>
+    <string name="sync_reset">از نو</string>
+    <string name="sync_save_lrc">ذخیره فایل LRC</string>
+
+    <!-- ═══════════ ترجمه ═══════════ -->
+    <string name="translate_title">ترجمه آنلاین</string>
+    <string name="translate_input_label">متن برای ترجمه</string>
+    <string name="translate_action">ترجمه کن</string>
+    <string name="translate_progress">در حال ترجمه… %1$d%%</string>
+    <string name="translate_history">تاریخچه</string>
+    <string name="translate_result">نتیجه ترجمه</string>
+
+    <!-- ═══════════ خروجی ═══════════ -->
+    <string name="export_title">خروجی زیرنویس</string>
+    <string name="export_format_title">فرمت خروجی</string>
+    <string name="export_preview">پیش‌نمایش</string>
+    <string name="export_action">دانلود فایل %1$s</string>
+    <string name="export_share">اشتراک</string>
+    <string name="export_copy">کپی</string>
+    <string name="export_saved">فایل ذخیره شد در Downloads ✓</string>
+    <string name="export_no_track">آهنگی انتخاب نشده</string>
+    <string name="export_line_count">%1$d خط • %2$d زمان‌بندی شده</string>
+    <string name="format_srt_desc">SubRip — سازگار با اکثر پلیرها</string>
+    <string name="format_lrc_desc">Lyrics — فرمت استاندارد لیریک</string>
+    <string name="format_ass_desc">Advanced SubStation — با استایل</string>
+    <string name="format_vtt_desc">WebVTT — برای وب</string>
+    <string name="format_txt_desc">متن ساده — بدون زمان‌بندی</string>
+
+    <!-- ═══════════ تنظیمات ═══════════ -->
+    <string name="app_version">نسخه %1$s</string>
+    <string name="app_icon">آیکون اپ</string>
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_appearance">ظاهر</string>
+    <string name="settings_theme">تم</string>
+    <string name="theme_dark">تاریک</string>
+    <string name="theme_light">روشن</string>
+    <string name="theme_system">سیستم</string>
+    <string name="settings_language">زبان</string>
+    <string name="settings_library">کتابخانه</string>
+    <string name="settings_scan_folders">پوشه‌های اسکن</string>
+    <string name="settings_scan_folders_all">همه‌ی پوشه‌ها</string>
+    <string name="settings_scan_folders_count">%1$d پوشه انتخاب شده</string>
+    <string name="settings_scan_folders_hint">اگر پوشه‌ای انتخاب نکنید، همه‌ی پوشه‌ها اسکن می‌شوند.</string>
+    <string name="settings_scan_folders_empty">پوشه‌ای با فایل صوتی پیدا نشد.</string>
+    <string name="settings_loading_folders">در حال خواندن پوشه‌ها…</string>
+    <string name="settings_backup">پشتیبان‌گیری</string>
+    <string name="settings_create_backup">ساخت فایل بکاپ</string>
+    <string name="settings_create_backup_sub">ذخیره‌ی تنظیمات در پوشه‌ی بکاپ</string>
+    <string name="settings_restore_backup">بازیابی تنظیمات</string>
+    <string name="settings_backup_count">%1$d فایل بکاپ موجود</string>
+    <string name="settings_cache">پاک‌سازی کش</string>
+    <string name="settings_cache_sub">حجم: %1$s</string>
+    <string name="settings_auto_sync">همگام‌سازی خودکار</string>
+    <string name="settings_download_covers">دانلود خودکار کاور</string>
+    <string name="settings_about">درباره</string>
+    <string name="settings_about_title">درباره ترانیک</string>
+    <string name="settings_about_sub">نسخه %1$s • ساخته شده با ❤️</string>
+    <string name="settings_bug_report">گزارش باگ</string>
+    <string name="settings_bug_report_sub">ارسال بازخورد</string>
+    <string name="settings_rate">امتیازدهی</string>
+    <string name="settings_rate_sub">در کافه بازار امتیاز بده</string>
+    <string name="settings_share">اشتراک‌گذاری</string>
+    <string name="settings_share_sub">معرفی ترانیک به دوستان</string>
+    <string name="close">بستن</string>
+    <string name="cancel">انصراف</string>
+    <string name="send_email">ارسال ایمیل</string>
+    <string name="delete">حذف</string>
+    <string name="new_backup">بکاپ جدید</string>
+
+    <!-- ═══════════ پیام‌ها ═══════════ -->
+    <string name="msg_backup_created">بکاپ ساخته شد:\n%1$s</string>
+    <string name="msg_backup_deleted">بکاپ حذف شد</string>
+    <string name="msg_backup_delete_failed">حذف بکاپ ناموفق بود</string>
+    <string name="msg_cache_error">خطا</string>
+    <string name="msg_cache_unknown">نامشخص</string>
+    <string name="error_library_load">خطا در بارگذاری کتابخانه</string>
+    <string name="error_no_synced_lines">هیچ خط همگام‌سازی‌شده‌ای پیدا نشد — خطوط باید با برچسب [mm:ss.xx] شروع شوند</string>
+    <string name="error_no_synced_lines_to_save">هیچ خط همگام‌سازی‌شده‌ای برای ذخیره وجود ندارد</string>
+
+    <!-- ═══════════ محتوا (contentDescription) مشترک ═══════════ -->
+    <string name="content_back">بازگشت</string>
+    <string name="content_copy">کپی</string>
+    <string name="content_share">اشتراک</string>
+    <string name="content_album_art">کاور آلبوم</string>
+    <string name="content_song">آهنگ</string>
+    <string name="content_check">موفق</string>
+    <string name="content_error">خطا</string>
+    <string name="content_about">درباره</string>
+    <string name="about_body">پلیر موسیقی فارسی با قابلیت ویرایش تگ، همگام‌سازی لیریک، ترجمه آنلاین و خروجی زیرنویس.</string>
+    <string name="about_made_in">ساخته شده با ❤️ در ایران</string>
+    <string name="about_tech">تکنولوژی: Kotlin, Jetpack Compose, Hilt, MediaStore</string>
+    <string name="bug_intro">لطفاً باگ رو با جزئیات توضیح بده:</string>
+    <string name="bug_step">• چه مرحله‌ای اتفاق افتاد؟</string>
+    <string name="bug_error">• چه خطایی دیدی؟</string>
+    <string name="bug_device">• مدل گوشی و نسخه اندروید</string>
+    <string name="bug_via_email">از طریق ایمیل ارسال میشه:</string>
+    <string name="content_more">بیشتر</string>
+    <string name="share_chooser">اشتراک‌گذاری ترانیک</string>
+    <string name="share_body">ترانیک رو امتحان کن! پلیر موسیقی با ویرایش تگ و لیریک و ترجمه آنلاین
+https://play.google.com/store/apps/details?id=com.tranik.app</string>
+    <string name="share_subject">ترانیک - پلیر موسیقی فارسی</string>
+    <string name="bug_subject">گزارش باگ - ترانیک</string>
+    <string name="bug_body">سلام، یه باگ پیدا کردم:
+
+مراحل:
+
+خطا:
+
+مدل گوشی:
+نسخه اندروید:
+نسخه اپ: %1$s</string>
+    <string name="backup_none">هنوز فایلی ساخته نشده است.</string>
+    <string name="all_label">همه</string>
+    <string name="no_results">نتیجه‌ای یافت نشد</string>
+    <string name="empty_library_body">آهنگی یافت نشد
+فولدری با فایل صوتی پیدا نشد</string>
+    <string name="retry">تلاش مجدد</string>
+    <string name="empty_library">کتابخانه خالی</string>
+    <string name="error">خطا</string>
+    <string name="success">موفق</string>
+    <string name="back">بازگشت</string>
+    <string name="copy_short">کپی</string>
+    <string name="share_short">اشتراک</string>
+    <string name="album_short">آلبوم</string>
+    <string name="cover">کاور</string>
+    <string name="save">ذخیره</string>
+    <string name="line_count">%1$d خط</string>
+    <string name="song_label">آهنگ: %1$s</string>
+    <string name="dirty_tag_count">%1$d تگ مشکوک</string>
+    <string name="warning">هشدار</string>
+    <string name="confirm_save_title">تایید ذخیره‌سازی</string>
+    <string name="confirm_save_body">تغییرات مستقیماً روی فایل اصلی ذخیره می‌شود. ادامه؟</string>
+    <string name="save_direct_sub">ذخیره مستقیم روی حافظه • ID3v2.4</string>
+    <string name="save_on_file">ذخیره روی فایل اصلی</string>
+    <string name="show_less">نمایش کمتر</string>
+    <string name="more_fields">فیلدهای بیشتر</string>
+    <string name="dirty_tag">تگ مشکوک</string>
+    <string name="clean_short">پاک</string>
+    <string name="ignore_short">نادیده</string>
+    <string name="track_number_short">شماره ترک</string>
+    <string name="tag_editor_id3_title">ویرایش تگ ID3</string>
+    <string name="select_track_first">ابتدا یک آهنگ انتخاب کنید</string>
+    <string name="music_note_icon">آیکون موسیقی</string>
+    <string name="shuffle_on">شافل روشن</string>
+    <string name="shuffle_short">شافل</string>
+    <string name="previous_short">قبلی</string>
+    <string name="next_short">بعدی</string>
+    <string name="pause_short">مکث</string>
+    <string name="track_list">لیست آهنگ‌ها</string>
+    <string name="no_playing_track">آهنگی در حال پخش نیست</string>
+    <string name="pick_from_library">از کتابخانه آهنگ انتخاب کنید</string>
+    <string name="plain_text">متن ساده</string>
+    <string name="lyrics_placeholder_fa">لایریک را اینجا وارد کنید…</string>
+    <string name="lrc_sample">[00:12.00]خط لیریک
+[00:18.50]خط بعدی</string>
+    <string name="no_lyrics_to_sync">لیریکی برای همگام‌سازی وجود ندارد</string>
+    <string name="enter_lyrics_first">ابتدا لیریک را وارد کنید</string>
+    <string name="sync_complete">تکمیل شد ✓</string>
+    <string name="undo_short">برگشت</string>
+    <string name="restart">شروع مجدد</string>
+    <string name="export_lrc">خروجی LRC</string>
+    <string name="shift_back">عقب</string>
+    <string name="shift_forward">جلو</string>
+    <string name="current">فعلی</string>
+    <string name="sync_nothing">لایریک</string>
+    <string name="ai_icon">هوش مصنوعی</string>
+    <string name="swap_lang">جابجایی زبان</string>
+    <string name="translation_label">ترجمه:</string>
+    <string name="export_no_format_desc_srt">SubRip — سازگار با اکثر پلیرها</string>
+    <string name="folder_summary">%1$s • %2$d آهنگ</string>
 </resources>

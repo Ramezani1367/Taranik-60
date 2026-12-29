@@ -4,10 +4,13 @@ import com.tranik.app.ui.viewmodel.BaseViewModel
 import androidx.lifecycle.viewModelScope
 import com.tranik.app.data.model.Folder
 import com.tranik.app.data.model.Track
+import com.tranik.app.data.repository.SettingsRepository
 import com.tranik.app.data.repository.TrackRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -24,21 +27,30 @@ data class LibraryState(
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
-    private val trackRepository: TrackRepository
+    private val trackRepository: TrackRepository,
+    private val settingsRepository: SettingsRepository
 ) : BaseViewModel() {
 
     private val _state = MutableStateFlow(LibraryState())
     val state = _state.asStateFlow()
 
+    // خطاها از طریق BaseViewModel.globalError منتشر می‌شوند
     init {
         loadFoldersAndTracks()
     }
 
     private fun loadFoldersAndTracks() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
-                val folders = trackRepository.getAllFolders()
+                // «پوشه‌های اسکن» اگر تنظیم شده باشند، نتیجه را محدود می‌کنند
+                val allowed = settingsRepository.settings.first().scanFolders
+                val allFolders = trackRepository.getAllFolders()
+                val folders = if (allowed.isEmpty()) {
+                    allFolders
+                } else {
+                    allFolders.filter { f -> allowed.any { f.path == it || f.path.startsWith("$it/") } }
+                }
                 val firstFolder = folders.firstOrNull()
                 val tracks = if (firstFolder != null) {
                     trackRepository.getTracksByFolder(firstFolder.path)
@@ -54,7 +66,9 @@ class LibraryViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(isLoading = false, error = e.message) }
+                val message = e.message ?: "خطا در بارگذاری کتابخانه"
+                _state.update { it.copy(isLoading = false, error = message) }
+                reportError(message)
             }
         }
     }

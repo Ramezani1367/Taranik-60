@@ -6,7 +6,9 @@ import com.tranik.app.data.model.LyricLine
 import com.tranik.app.data.model.Track
 import com.tranik.app.data.repository.LyricsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,7 +34,7 @@ class LyricsViewModel @Inject constructor(
     fun loadTrack(track: Track) {
         _state.update { it.copy(track = track, saveResult = null, error = null) }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             // پیدا کردن فایل لیریک متناظر
             val lrcPath = lyricsRepository.findLrcForTrack(track.filePath)
             if (lrcPath != null) {
@@ -66,14 +68,22 @@ class LyricsViewModel @Inject constructor(
     fun saveLyrics() {
         val track = _state.value.track ?: return
         val text = _state.value.lyricsText
+        val isLrc = _state.value.isLrcFormat
 
         _state.update { it.copy(isSaving = true, saveResult = null, error = null) }
 
-        viewModelScope.launch {
-            val result = if (_state.value.isLrcFormat) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = if (isLrc) {
                 val lrcPath = lyricsRepository.createLrcForTrack(track.filePath)
-                val lines = lyricsRepository.parsePlainText(text)
-                lyricsRepository.saveLrcFile(lrcPath, lines.map { it.copy(timeMs = -1) })
+                // مهم: متن LRC باید با پارسر LRC خوانده شود تا برچسب‌های زمانی حفظ شوند.
+                // parsePlainText همه‌ی خطوط را بدون زمان (timeMs = -1) می‌داد و در نتیجه
+                // saveLrcFile (که فقط خطوط همگام را می‌نویسد) فایل را خالی می‌کرد.
+                val parsed = lyricsRepository.parseLrcText(text)
+                if (parsed.isEmpty()) {
+                    Result.failure(Exception("هیچ خط همگام‌سازی‌شده‌ای پیدا نشد — خطوط باید با برچسب [mm:ss.xx] شروع شوند"))
+                } else {
+                    lyricsRepository.saveLrcFile(lrcPath, parsed)
+                }
             } else {
                 val txtPath = track.filePath.substringBeforeLast(".") + ".txt"
                 lyricsRepository.savePlainText(txtPath, text)
@@ -89,8 +99,14 @@ class LyricsViewModel @Inject constructor(
         }
     }
 
+    /** خطوط فعلی برای صفحه‌ی همگام‌سازی (تایم‌استمپ‌های موجود حفظ می‌شوند). */
     fun getLinesForSync(): List<LyricLine> {
-        return lyricsRepository.parsePlainText(_state.value.lyricsText)
+        val text = _state.value.lyricsText
+        return if (_state.value.isLrcFormat) {
+            lyricsRepository.parseLrcText(text).ifEmpty { lyricsRepository.parsePlainText(text) }
+        } else {
+            lyricsRepository.parsePlainText(text)
+        }
     }
 
     fun clearSaveResult() {

@@ -7,7 +7,9 @@ import com.tranik.app.data.model.Track
 import com.tranik.app.data.repository.Id3TagRepository
 import com.tranik.app.data.repository.TrackRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,10 +36,10 @@ class TagEditorViewModel @Inject constructor(
     fun loadTrack(track: Track) {
         _state.update { it.copy(track = track, isSaving = false, saveResult = null, error = null) }
 
-        viewModelScope.launch {
-            // خواندن تگ‌های واقعی از فایل
+        viewModelScope.launch(Dispatchers.IO) {
+            // خواندن تگ‌های واقعی از فایل (روی نخ IO تا UI مسدود نشود)
             val tags = id3TagRepository.readTags(track.filePath)
-            val dirtyTags = id3TagRepository.detectDirtyTags(track.filePath)
+            val dirtyTags = id3TagRepository.detectDirtyTags(tags)
 
             _state.update {
                 it.copy(
@@ -76,7 +78,7 @@ class TagEditorViewModel @Inject constructor(
 
         _state.update { it.copy(isSaving = true, saveResult = null, error = null) }
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val result = id3TagRepository.writeTags(track.filePath, tags)
             _state.update {
                 it.copy(

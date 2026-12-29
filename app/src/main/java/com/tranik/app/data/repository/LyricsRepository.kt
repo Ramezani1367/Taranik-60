@@ -64,13 +64,15 @@ class LyricsRepository @Inject constructor() {
      */
     fun saveLrcFile(path: String, lines: List<LyricLine>): Result<String> {
         return try {
-            val content = lines
-                .filter { it.synced && it.timeMs >= 0 }
-                .joinToString("\n") { line ->
-                    "[${line.lrcTimeTag}]${line.text}"
-                }
-            File(path).writeText(content)
-            Result.success("فایل LRC ذخیره شد ✓")
+            val synced = lines.filter { it.synced && it.timeMs >= 0 }.sortedBy { it.timeMs }
+            val content = buildString {
+                synced.forEach { line -> append("[${line.lrcTimeTag}]${line.text}").append("\n") }
+            }
+            if (content.isBlank()) {
+                return Result.failure(Exception("هیچ خط همگام‌سازی‌شده‌ای برای ذخیره وجود ندارد"))
+            }
+            File(path).writeText(content.trimEnd())
+            Result.success("فایل LRC ذخیره شد ✓ (${synced.size} خط)")
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -85,6 +87,12 @@ class LyricsRepository @Inject constructor() {
         return if (File(lrcPath).exists()) lrcPath else null
     }
 
+    /** آیا فایل متن ترانه (LRC یا TXT) کنار فایل صوتی وجود دارد؟ */
+    fun hasLyricsFile(trackPath: String): Boolean {
+        val base = trackPath.substringBeforeLast(".")
+        return File("$base.lrc").exists() || File("$base.txt").exists()
+    }
+
     /**
      * ساخت فایل LRC جدید برای یه ترک
      */
@@ -92,6 +100,44 @@ class LyricsRepository @Inject constructor() {
         val baseName = trackPath.substringBeforeLast(".")
         return "$baseName.lrc"
     }
+
+    /**
+     * پارس متن LRC به خطوط همگام‌سازی‌شده.
+     * برچسب‌های متعدد زمانی در یک خط ([00:01.00][00:12.00]...) پشتیبانی می‌شوند و
+     * متادیتای [ar:..] / [ti:..] / [length:..] نادیده گرفته می‌شوند.
+     */
+    fun parseLrcText(text: String): List<LyricLine> {
+        if (text.isBlank()) return emptyList()
+        val timeTag = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?](.*)""")
+        val metaOnly = Regex("""^\[[a-zA-Z#+]{1,8}:.*]$""")
+        val result = mutableListOf<LyricLine>()
+
+        for (rawLine in text.lines()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            if (metaOnly.matches(line)) continue
+
+            val match = timeTag.find(line) ?: continue
+            val minutes = match.groupValues[1].toLongOrNull() ?: continue
+            val seconds = match.groupValues[2].toLongOrNull() ?: continue
+            val fraction = match.groupValues[3]
+            val ms = when (fraction.length) {
+                0 -> 0L
+                1 -> fraction.toLong() * 100L
+                2 -> fraction.toLong() * 10L
+                else -> fraction.take(3).toLong()
+            }
+            val timeMs = minutes * 60_000 + seconds * 1_000 + ms
+            val body = match.groupValues[4].trim()
+            if (body.isNotBlank()) {
+                result.add(LyricLine(timeMs = timeMs, text = body, synced = true))
+            }
+        }
+        return result.sortedBy { it.timeMs }
+    }
+
+    /** تشخیص اینکه متن فعلی فرمت LRC (حداقل یک برچسب زمانی معتبر) دارد. */
+    fun looksLikeLrc(text: String): Boolean = parseLrcText(text).isNotEmpty()
 
     /**
      * پارس کردن متن ساده به خطوط لیریک
