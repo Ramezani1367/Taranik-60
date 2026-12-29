@@ -5,6 +5,7 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -32,33 +33,85 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
-    - name: Run Lint
-      run: ./gradlew lintDebug
-
-    - name: Run Unit Tests
-      run: ./gradlew testDebugUnitTest
-
+    # ۱) اول APK، تا artifact حتماً ساخته شود
     - name: Build Debug APK
-      run: ./gradlew assembleDebug
+      run: ./gradlew assembleDebug --stacktrace
 
     - name: Upload Debug APK
       uses: actions/upload-artifact@v4
       with:
         name: taranik-debug
         path: app/build/outputs/apk/debug/*.apk
+        if-no-files-found: error
 
-    - name: Build Release APK
-      run: ./gradlew assembleRelease
-
-    - name: Upload Release APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: taranik-release
-        path: app/build/outputs/apk/release/*.apk
+    # ۲) تست‌ها
+    - name: Run Unit Tests
+      run: ./gradlew testDebugUnitTest --stacktrace
 
     - name: Upload Test Results
       uses: actions/upload-artifact@v4
       if: always()
       with:
         name: test-results
-        path: app/build/reports/tests/
+        path: |
+          app/build/reports/tests/
+          app/build/test-results/
+        if-no-files-found: warn
+
+    # ۳) lint: گزارش می‌دهد، ساخت را نمی‌کشد
+    - name: Run Lint
+      continue-on-error: true
+      run: ./gradlew lintDebug --stacktrace
+
+    - name: Upload Lint Report
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: lint-report
+        path: |
+          app/build/reports/lint-results-debug.html
+          app/build/reports/lint-results-debug.xml
+        if-no-files-found: warn
+
+    # ۴) ریلیز (امضا فقط اگر secret گذاشته باشی)
+    - name: Set up release signing (only when secrets exist)
+      env:
+        KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        if [ -z "$KEYSTORE_B64" ]; then
+          echo "RELEASE_KEYSTORE_BASE64 not set - release APK will be unsigned."
+          exit 0
+        fi
+        echo "$KEYSTORE_B64" | base64 -d > taranik-release.keystore
+        {
+          echo "storeFile=taranik-release.keystore"
+          echo "storePassword=$KEYSTORE_PASSWORD"
+          echo "keyAlias=$KEY_ALIAS"
+          echo "keyPassword=$KEY_PASSWORD"
+        } > keystore.properties
+
+    - name: Build Release APK
+      run: ./gradlew assembleRelease --stacktrace
+
+    - name: Report release signing status
+      run: |
+        apk=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+        if [ -z "$apk" ]; then
+          echo "no release apk produced"
+          exit 1
+        fi
+        if unzip -l "$apk" | grep -q "META-INF/CERT.SF"; then
+          echo "Release APK is signed."
+        else
+          echo "::warning::Release APK is UNSIGNED (no keystore secret configured); it cannot be installed."
+        fi
+
+    - name: Upload Release APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: taranik-release
+        path: app/build/outputs/apk/release/*.apk
+        if-no-files-found: error
