@@ -11,6 +11,11 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    # secret را در سطح job به env نگاشت می‌کنیم: در expressions گام‌ها (if)
+    # نمی‌توان مستقیم به secrets دسترسی داشت، ولی env در دسترس است.
+    env:
+      RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -33,7 +38,7 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
-    # ۱) اول APK، تا artifact حتماً ساخته شود
+    # ── ۱) اول APK دیباگ، تا artifact حتماً ساخته شود ──
     - name: Build Debug APK
       run: ./gradlew assembleDebug --stacktrace
 
@@ -44,7 +49,7 @@ jobs:
         path: app/build/outputs/apk/debug/*.apk
         if-no-files-found: error
 
-    # ۲) تست‌ها
+    # ── ۲) تست‌های واحد ──
     - name: Run Unit Tests
       run: ./gradlew testDebugUnitTest --stacktrace
 
@@ -58,7 +63,7 @@ jobs:
           app/build/test-results/
         if-no-files-found: warn
 
-    # ۳) lint: گزارش می‌دهد، ساخت را نمی‌کشد
+    # ── ۳) لینت: گزارش می‌دهد، ساخت را نمی‌کشد ──
     - name: Run Lint
       continue-on-error: true
       run: ./gradlew lintDebug --stacktrace
@@ -73,16 +78,19 @@ jobs:
           app/build/reports/lint-results-debug.xml
         if-no-files-found: warn
 
-    # ۴) ریلیز (امضا فقط اگر secret گذاشته باشی)
+    # ── ۴) ریلیز (امضا فقط وقتی secret موجود باشد) ──
+    # منطق: تا وقتی keystore تنظیم نکرده‌ای، APK ریلیز unsigned می‌شود و روی
+    # گوشی نصب نمی‌شود؛ پس شکست این گام نباید کل pipeline را قرمز کند.
+    # وقتی secret‌ها را گذاشتی، همین گام سخت‌گیر می‌شود (بدون continue-on-error).
     - name: Set up release signing (only when secrets exist)
       env:
-        KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        KEYSTORE_B64: ${{ env.RELEASE_KEYSTORE_B64 }}
         KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
         if [ -z "$KEYSTORE_B64" ]; then
-          echo "RELEASE_KEYSTORE_BASE64 not set - release APK will be unsigned."
+          echo "RELEASE_KEYSTORE_BASE64 not set - release build is optional (unsigned APK is not installable)."
           exit 0
         fi
         echo "$KEYSTORE_B64" | base64 -d > taranik-release.keystore
@@ -94,24 +102,35 @@ jobs:
         } > keystore.properties
 
     - name: Build Release APK
+      if: env.RELEASE_KEYSTORE_B64 != ''
       run: ./gradlew assembleRelease --stacktrace
 
-    - name: Report release signing status
+    - name: Build Release APK (optional step - no signing configured)
+      if: env.RELEASE_KEYSTORE_B64 == ''
+      continue-on-error: true
+      run: ./gradlew assembleRelease --stacktrace
+
+    - name: Report release status
+      if: always()
       run: |
         apk=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
         if [ -z "$apk" ]; then
-          echo "no release apk produced"
-          exit 1
-        fi
-        if unzip -l "$apk" | grep -q "META-INF/CERT.SF"; then
-          echo "Release APK is signed."
+          if [ -z "$RELEASE_KEYSTORE_B64" ]; then
+            echo "::warning::No release APK produced and no signing configured - debug artifact above is the usable build."
+          else
+            echo "::error::Signing is configured but no release APK was produced."
+            exit 1
+          fi
+        elif unzip -l "$apk" | grep -q "META-INF/CERT.SF"; then
+          echo "Release APK is signed: $apk"
         else
-          echo "::warning::Release APK is UNSIGNED (no keystore secret configured); it cannot be installed."
+          echo "::warning::Release APK is UNSIGNED; it cannot be installed on a device."
         fi
 
     - name: Upload Release APK
+      if: always()
       uses: actions/upload-artifact@v4
       with:
         name: taranik-release
         path: app/build/outputs/apk/release/*.apk
-        if-no-files-found: error
+        if-no-files-found: warn
