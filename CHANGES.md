@@ -4,6 +4,154 @@
 
 ---
 
+## v1.2.3 — پنج ایراد گزارش‌شده‌ی کاربر
+
+گزارش کاربر از روی APK نصب‌شده. چهار مورد رفع شد؛ مورد اول نیاز به تأیید دارد.
+
+### الف) نوار پایین در ترجمه/خروجی/همگام‌سازی ناپدید می‌شد (پرشِ مینی‌پلیر)
+نمایش `BottomNav` مشروط به لیست ۵ روت بود؛ روت‌های `translate` / `export` / `sync`
+بیرون لیست بودند → نوار پایین حذف و `Scaffold` padding کم می‌شد → مینی‌پلیر و محتوا
+جا‌به‌جا می‌شد. ضمناً ترنزیشن `slideIntoContainer(Start/End)` در رابط RTL به‌سمت
+راست/پایین می‌لنگید.
+رفع: نوار پایین همیشه نمایش داده می‌شود (`currentRoute != null`)، نگاشت تب‌ها طوری
+شد که ترجمه/خروجی/همگام زیرمجموعه‌ی تب **پلیر** حساب شوند (قبلاًاشتباه به تنظیمات
+نسبت داده شده بود)، و ترنزیشن به کراس‌فید ساده (۱۸۰/۱۴۰ms) تغییر کرد.
+
+### ب) ویرایش تگ: «Done» کیبورد و کیبورد عددی
+فیلدها به یک لیفت `TagFieldSpec(key, label, keyboardType)` تبدیل شدند و هر فیلد
+`FocusRequester` خودش را دارد:
+- `imeAction = Next` برای همه و `Done` برای فیلد آخر
+- `onNext` → فوکوس فیلد بعدی، `onDone` → `clearFocus()` و `hide()` کیبورد
+- `keyboardType = Number` برای «سال» و «شماره آهنگ» + فیلتر ورودی (فقط رقم، حداکثر ۴ رقم)
+
+### ج) ذخیره‌ی ترانه/LRC روی حافظه‌ی مشترک
+`.lrc` و `.txt` در MediaStore ایندکس نمی‌شوند، پس `File.writeText` کنار فایل MP3
+روی Android 10+ شکست می‌خورد و هیچ پیامی هم دیده نمی‌شد.
+- `MediaWriteGateway.writeTextFile(path, content)` با چهار مرحله: File API (مالکیت/
+  all-files) ← بازنویسی آی‌تم MediaStore + دیالوگ اجازه ← **ساخت آی‌تم جدید** با
+  `MediaStore.Files.insert(RELATIVE_PATH, DISPLAY_NAME, MIME=text/plain, IS_PENDING)`
+  ← درخواست دسترسی «مدیریت همه فایل‌ها»
+- `MediaWriteGateway.readTextFile(path)` برای خواندن (File یا ContentResolver)
+- `LyricsViewModel` و `SyncViewModel` الان از gateway استفاده می‌کنند و وضعیت
+  `pendingConsent` / `pendingSettings` دارند؛ بعد از تایید کاربر ذخیره خودکار تکرار می‌شود
+- `ui/components/MediaConsentEffect.kt` — کامپوزبل مشترک برای اجرای
+  `StartIntentSenderForResult` و صفحه‌ی تنظیمات دسترسی (در LyricsEditorScreen و SyncScreen)
+- `SyncScreen` هیچ‌وقت `syncState.error` را نمایش نمی‌داد → کارت خطا اضافه شد
+- `LyricsViewModel.loadTrack` اگر فایل LRC نبود، حالت `isLrcFormat` را از روی متن
+  موجود تشخیص می‌دهد (قبلاً همیشه false بود و ذخیره به .txt می‌رفت)
+- راهنمای «هنوز آهنگی پخش نمی‌شود» در صفحه‌ی لایریک (`lyrics_no_track_hint`)
+
+### د) تب کتابخانه و پلیر «یکی» بودند
+در `onNav` ابتدا `popUpTo(startDestinationId)` و سپس `navigate(screen.route)` اجرا
+می‌شد؛ وقتی تب فعلی همان مقصد باشد یک ورودی تکراری روی stack می‌نشست و تجربه
+«هر دو تب یک صفحه» را می‌ساخت. رفع: اگر `currentRoute == screen.route` باشد
+navigate نمی‌کنیم. همچنین تب «ادیت» حالا اگر آهنگی پخش نباشد اولین ترکی کتابخانه را
+به‌عنوان مقصد برمی‌دارد (قبلاً صفحه خالی «اول یک آهنگ انتخاب کن» می‌داد) و آیکون
+تب‌ها به `LibraryMusic` (کتابخانه) و `PlayCircleOutline` (پلیر) عوض شد تا قابل
+تشخیص باشند + دو deprecated icon حذف شد.
+
+### ه) دکمهٔ «لایریک»
+رفتار درست است ولی وقتی آهنگی پخش نشود صفحه خالی می‌ماند (بدون راهنما) و اگر فایل
+LRC ساخته‌ی برنامهٔ دیگر باشد خوانده نمی‌شد. با (ج) + راهنمای جدید مشکل Visibility
+حل شد. اگر هنوز کلیک تب کار نمی‌کند بگو تا مسیر ناوبری را لاگ کنم.
+
+## v1.2.2 — رفع دو ایراد گزارش‌شده‌ی کاربر
+
+گزارش کاربر بعد از نصب APK: (۱) نوار انتخاب متن (کپی/چسباندن/بریدن/انتخاب همه)
+روی فیلدهای ویرایش تگ، هنگام پخش آهنگ **چشمک می‌زند**؛ (۲) تغییرات تگ **روی فایل
+اصلی نمی‌نشیند**.
+
+### ۱) چشمک‌زدن نوار انتخاب — علت و رفع
+`PlayerViewModel.startProgressTracking()` هر **۲۰۰ms** یک `PlayerState` جدید می‌ساخت
+و `TarAnikAppContent` در `MainActivity` کل همان state را `collectAsState()` می‌کرد →
+کل `Scaffold` + `NavHost` + صفحه‌ی باز (شامل `OutlinedTextField`ها) ۵ بار در ثانیه
+recompose می‌شد و نوار انتخاب متن هر بار re-anchor می‌شد.
+
+رفع: جدا کردن stateهای پرفرکانس از state اصلی
+- `PlayerProgress(positionMs, durationMs, percent)` → `PlayerViewModel.progress`
+- `KaraokeState(lines, activeIndex)` → `PlayerViewModel.karaoke`
+- تیکر پیشرفت فقط `_progress` را آپدیت می‌کند؛ `activeKaraokeIndex` فقط وقتی خط
+  ترانه واقعاً عوض می‌شود تغییر می‌کند (نه هر ۲۰۰ms)
+- `PlayerState` و stateهای جدید `@Immutable` شدند تا Compose بتواند skip کند
+- `PlayerScreen` و `SyncScreen` now `vm.progress` را جدا collect می‌کنند؛
+  `MainActivity` دیگر با هر تیک recompose نمی‌شود
+
+### ۲) ذخیره نشدن روی فایل اصلی — علت و رفع
+`writeTags()` این کار را می‌کرد: ساخت `file.mp3.tmp` **در همان پوشه‌ی Music**،
+`source.delete()` و `renameTo()`. با scoped storage (Android 10+ و targetSdk 34)
+این کار روی فایلی که برنامه‌ی دیگری ساخته مجاز نیست، پس نوشتن بی‌صدا شکست می‌خورد.
+همچنین `WRITE_EXTERNAL_STORAGE` اصلاً در manifest نبود (برای Android 8/9 لازم است).
+
+رفع:
+- `Id3TagRepository.buildTaggedFile(path, tags, outFile)` — ساخت فایل آماده در هر
+  مسیر نوشتنی (بدون وابستگی به حافظه‌ی مشترک)؛ منطق اعمال تگ در `applyTags()` مشترک شد
+- `data/util/MediaWriteGateway.kt` — نوشتن از راه `ContentResolver.openOutputStream(uri,"w")`
+  روی آی‌تم MediaStore؛ در صورت نبود مالکیت:
+  • Android 11+: `MediaStore.createWriteRequest` → دیالوگ اجازه‌ی ویرایش سیستمی
+  • Android 10: `RecoverableSecurityException.userAction`
+  • فایلِ ایندکس‌نشده/اندروید ≤9: File API (و در صورت نیاز `MANAGE_EXTERNAL_STORAGE`)
+  و در پایان `MediaScannerConnection.scanFile` تا MediaStore بیات نماند
+- `data/repository/Mp3TagWriter.kt` — ساخت فایل موقت در **cacheDir** (همیشه نوشتنی) و
+  تحویل به gateway؛ نتیجه به شکل `Saved | NeedEditConsent | NeedAllFilesAccess | Error`
+- `TagEditorViewModel` + `TagEditorScreen`: اجرای دیالوگ با
+  `StartIntentSenderForResult` و تلاش خودکار بعد از تایید کاربر، و `StartActivityForResult`
+  برای صفحه‌ی تنظیمات دسترسی
+- `AndroidManifest.xml`: `WRITE_EXTERNAL_STORAGE (maxSdkVersion 28)` +
+  `MANAGE_EXTERNAL_STORAGE` + `xmlns:tools`
+
+### ۳) پلیر چپ‌به‌راست شد
+خواسته‌ی کاربر: جهت پلیر LTR باشد (با زبان فارسی، کل رابط RTL است و نوار پیشرفت
+از راست پر می‌شد).
+- `PlayerScreen` حالا محتوا را داخل
+  `CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr)`
+  قرار می‌دهد (با بدنه‌ی `PlayerScreenContent`) → اسلایدر از چپ پر می‌شود و
+  چیدمان کنترل‌ها مثل پلیرهای استاندارد است
+- `MiniPlayer` در `MainActivity` هم همین پیچ LTR را گرفت (کاور چپ، متن وسط، پخش راست)
+- متن ترانه (KaraokeSection) عمداً داخل `LayoutDirection.Rtl` نگه داشته شد تا
+  فارسی‌نویسی و علائم سجاوندی به‌هم نریزد
+
+### شناخته‌شده‌ی باقی‌مانده
+ذخیره‌ی فایل `.lrc` (ویرایش ترانه/همگام‌سازی) همان مشکل دسترسی را دارد و هنوز با
+File API می‌نویسد — در مرحله‌ی بعد به همین gateway منتقل می‌شود.
+
+## v1.2.1 — رفع شکست `minifyReleaseWithR8`
+
+**خطای CI (run #37، گام `Build Release APK`):**
+```
+ERROR: app/proguard-rules.pro:22:16: R8: Expected field or method name
+> Task :app:minifyReleaseWithR8 FAILED
+```
+علت: **اشتباه خودم در rules** — `-keepclassmembers class kotlinx.coroutines.** { volatile **; }`
+نشان‌گذاری ProGuard برای فیلد `**` نیست؛ باید `<fields>` باشد. این یک خطای گرامری است و
+فقط در بیلد ریلیز (جایی که R8 اجرا می‌شود) بروز می‌کند؛ به همین دلیل debug APK ساخته شد
+و ریلیز نه.
+
+- رفع: `volatile <fields>;` در خط ۲۲
+- افزودن `-dontwarn` برای تایپ‌هایی که فقط در rules نام برده شده‌اند و در کلاسه‌پث نیستند:
+  `com.google.protobuf.**`، `android.support.v4.media.**`، `androidx.media.**`،
+  `dagger.hilt.android.internal.managers.ComponentSupplier`، `javax.annotation.**`،
+  `org.jetbrains.annotations.**`، `org.slf4j.**`
+- workflow: گام ریلیز تا وقتی `RELEASE_KEYSTORE_BASE64` تنظیم نشده `continue-on-error` است
+  (APK unsigned روی گوشی نصب نمی‌شود، پس قرمز شدن pipeline بی‌معناست). با تنظیم secret
+  همان گام دوباره سخت‌گیر می‌شود. `Report release status` و `Upload Release APK` با
+  `if: always()`.
+- وضعیت run #37: `taranik-debug` = 16.9MB ✅ · `test-results` ✅ · `lint-report` ✅ · ریلیز ❌
+
+
+## v1.2.0 — رفع شکست CI (lint + منابع ریلیز)
+
+### Fixed
+- `mergeReleaseResources` روی CI با `AAPT: error: file failed to compile` می‌مرد.
+  علت: همه‌ی ۱۰ فایل آیکون لانچر خراب بودند — ۸ فایل یک PNG ناقص (بدون IEND،
+  خطای PIL: «broken data stream») و ۲ فایل `mipmap-xxxhdpi` صفر بایت.
+  با تولید دوباره‌ی آیکون‌ها در سایزهای درست (۴۸/۷۲/۹۶/۱۴۴/۱۹۲، مربع + دایره) رفع شد
+  و `./gradlew mergeReleaseResources` محلی سبز شد.
+- `lintAnalyzeDebug` روی runner با `InvocationTargetException` بدون پیام کرش می‌کرد:
+  مقادیر حافظه‌ی `gradle.properties` برای ماشین ۲ گیگابایتی توسعه تنظیم شده بود
+  (`-Xmx1024m -XX:MaxMetaspaceSize=320m`). به مقادیر مناسب CI (`2600m / 1024m`) تغییر کرد.
+- workflow: ساخت APK دیباگ قبل از تست/لینت اجرا می‌شود تا کرش لینت دیگر artifact را از بین نبرد.
+- `.gitattributes` برای باینری‌کردن تصویر/فونت/jar/keystore (پیشگیری از خراب‌شدن دوباره‌ی PNG).
+
 ## v1.2.0 — مرحله‌ی اصلاح ۳ (localization، تست، امضا، پاک‌سازی)
 
 ### Added
