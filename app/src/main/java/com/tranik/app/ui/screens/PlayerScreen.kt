@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.tranik.app.R
@@ -40,7 +42,23 @@ fun PlayerScreen(
     onTranslate: () -> Unit,
     onExport: () -> Unit
 ) {
+    // پلیر همیشه چپ‌به‌راست می‌ماند: نوار پیشرفت از چپ پر شود و جای دکمه‌ها
+    // مثل بقیه‌ی پلیرهای استاندارد باشد، حتی وقتی زبان برنامه فارسی/RTL است.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        PlayerScreenContent(vm = vm, onTranslate = onTranslate, onExport = onExport)
+    }
+}
+
+@Composable
+private fun PlayerScreenContent(
+    vm: PlayerViewModel,
+    onTranslate: () -> Unit,
+    onExport: () -> Unit
+) {
     val state by vm.state.collectAsState()
+    // وضعیت پیشرفت جدا جمع می‌شود تا فقط همین صفحه ۵ بار در ثانیه recompose شود
+    val progress by vm.progress.collectAsState()
+    val karaoke by vm.karaoke.collectAsState()
     val track = state.currentTrack
     val context = LocalContext.current
     var showQueue by remember { mutableStateOf(false) }
@@ -82,7 +100,7 @@ fun PlayerScreen(
                 Column(Modifier.weight(1f)) {
                     Text(track.displayName, fontSize = 15.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${track.displayArtist} • ${track.displayAlbum}", fontSize = 12.sp, color = TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${formatDuration(state.currentPositionMs)} / ${track.duration}", fontSize = 11.sp, color = TextHint)
+                    Text("${formatDuration(progress.positionMs)} / ${track.duration}", fontSize = 11.sp, color = TextHint)
                 }
                 Box(Modifier.size(62.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                     if (track.albumId >= 0) {
@@ -96,9 +114,9 @@ fun PlayerScreen(
                 }
             }
 
-            Slider(value = state.progress, onValueChange = { vm.seekTo(it) }, valueRange = 0f..100f, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = SurfaceVariant))
+            Slider(value = progress.percent, onValueChange = { vm.seekTo(it) }, valueRange = 0f..100f, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = SurfaceVariant))
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatDuration(state.currentPositionMs), fontSize = 12.sp, color = TextHint)
+                Text(formatDuration(progress.positionMs), fontSize = 12.sp, color = TextHint)
                 Text(track.duration, fontSize = 12.sp, color = TextHint)
             }
 
@@ -111,8 +129,8 @@ fun PlayerScreen(
             }
             Spacer(Modifier.height(12.dp))
 
-            if (state.karaokeLines.isNotEmpty()) {
-                KaraokeSection(lines = state.karaokeLines, activeIndex = state.activeKaraokeIndex, modifier = Modifier.weight(1f))
+            if (karaoke.lines.isNotEmpty()) {
+                KaraokeSection(lines = karaoke.lines, activeIndex = karaoke.activeIndex, modifier = Modifier.weight(1f))
             }
         } else {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -141,6 +159,8 @@ private fun KaraokeSection(lines: List<LyricLine>, activeIndex: Int, modifier: M
     LaunchedEffect(activeIndex) {
         if (activeIndex >= 0) { lazyListState.animateScrollToItem(activeIndex) }
     }
+    // متن ترانه فارسی است: داخل صفحه‌ی LTR، جهت خودِ بلوک ترانه را RTL نگاه می‌داریم
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     LazyColumn(modifier.padding(horizontal = 18.dp), state = lazyListState, horizontalAlignment = Alignment.CenterHorizontally) {
         itemsIndexed(lines) { i, line ->
             val isActive = i == activeIndex
@@ -152,5 +172,6 @@ private fun KaraokeSection(lines: List<LyricLine>, activeIndex: Int, modifier: M
                 }
             }
         }
+    }
     }
 }

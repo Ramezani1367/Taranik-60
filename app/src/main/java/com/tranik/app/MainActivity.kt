@@ -23,6 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
@@ -190,13 +192,16 @@ fun TarAnikAppContent() {
                         onClick = { navController.navigate(Screen.Player.route) }
                     )
                 }
-                if (currentRoute in listOf(
-                        Screen.Library.route, Screen.Player.route, Screen.Tags.route,
-                        Screen.Lyrics.route, Screen.Settings.route
-                    )
-                ) {
+                if (currentRoute != null) {
                     BottomNav(currentRoute = currentRoute, onNav = { screen ->
-                        if (screen == Screen.Tags) tagEditTrack = currentTrack
+                        // اگر همین الان روی همان تب هستیم، navigate نکن:
+                        // popUpTo(start) + navigate(همان route) یک ورودی تکراری می‌ساخت
+                        // و صفحه‌ی بعدی اشتباه به نظر می‌رسید.
+                        if (currentRoute == screen.route) return@BottomNav
+                        // تب «ادیت» به یک ترکی نیاز دارد: آهنگ پخش‌شده، وگرنه اولین ترکی کتابخانه
+                        if (screen == Screen.Tags && tagEditTrack == null) {
+                            tagEditTrack = currentTrack ?: libraryVm.state.value.filteredTracks.firstOrNull()
+                        }
                         navController.navigate(screen.route) {
                             popUpTo(navController.graph.startDestinationId) { saveState = true }
                             launchSingleTop = true
@@ -211,10 +216,10 @@ fun TarAnikAppContent() {
             NavHost(
                 navController = navController,
                 startDestination = Screen.Library.route,
-                enterTransition = { fadeIn(animationSpec = tween(300)) + slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, animationSpec = tween(300)) },
-                exitTransition = { fadeOut(animationSpec = tween(300)) + slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start, animationSpec = tween(300)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(300)) + slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, animationSpec = tween(300)) },
-                popExitTransition = { fadeOut(animationSpec = tween(300)) + slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, animationSpec = tween(300)) }
+                enterTransition = { fadeIn(animationSpec = tween(180)) },
+                exitTransition = { fadeOut(animationSpec = tween(140)) },
+                popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+                popExitTransition = { fadeOut(animationSpec = tween(140)) }
             ) {
                 composable(Screen.Library.route) {
                     LibraryScreen(
@@ -292,7 +297,11 @@ fun BottomNav(currentRoute: String?, onNav: (Screen) -> Unit) {
     NavigationBar(containerColor = Surface) {
         items.forEach { screen ->
             val selected = when (screen) {
-                Screen.Settings -> currentRoute in listOf(Screen.Settings.route, Screen.Export.route, Screen.Translate.route, Screen.Sync.route)
+                // ترجمه / خروجی / همگام‌سازی از صفحه‌ی پلیر باز می‌شوند → تب پلیر روشن بماند
+                Screen.Player -> currentRoute in listOf(
+                    Screen.Player.route, Screen.Translate.route, Screen.Export.route, Screen.Sync.route
+                )
+                Screen.Settings -> currentRoute == Screen.Settings.route
                 else -> currentRoute == screen.route
             }
             NavigationBarItem(
@@ -300,8 +309,8 @@ fun BottomNav(currentRoute: String?, onNav: (Screen) -> Unit) {
                 onClick = { onNav(screen) },
                 icon = { Icon(
                     when (screen) {
-                        Screen.Library -> Icons.Default.List
-                        Screen.Player -> Icons.Default.PlayArrow
+                        Screen.Library -> Icons.Default.LibraryMusic
+                        Screen.Player -> Icons.Default.PlayCircleOutline
                         Screen.Tags -> Icons.Default.Edit
                         Screen.Lyrics -> Icons.Default.TextFields
                         Screen.Settings -> Icons.Default.Settings
@@ -323,6 +332,8 @@ fun BottomNav(currentRoute: String?, onNav: (Screen) -> Unit) {
 
 @Composable
 fun MiniPlayer(track: Track, isPlaying: Boolean, albumArtUri: android.net.Uri?, onPlayPause: () -> Unit, onClick: () -> Unit) {
+    // همراستای پلیر: کاور چپ، متن وسط، دکمه‌ی پخش راست
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Surface(onClick = onClick, color = SurfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
@@ -348,5 +359,6 @@ fun MiniPlayer(track: Track, isPlaying: Boolean, albumArtUri: android.net.Uri?, 
                 Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Accent)
             }
         }
+    }
     }
 }

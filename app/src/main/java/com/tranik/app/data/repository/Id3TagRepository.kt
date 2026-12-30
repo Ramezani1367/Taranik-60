@@ -6,6 +6,8 @@ import com.mpatric.mp3agic.Mp3File
 import com.tranik.app.data.model.DirtyTag
 import com.tranik.app.data.util.TextQuality
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -68,13 +70,17 @@ class Id3TagRepository @Inject constructor() {
     }
 
     /**
-     * نوشتن تگ‌ها روی فایل.
-     * @return در حالت موفق، پیام وضعیت (فارسی) برگردانده می‌شود.
+     * تگ‌ها را روی یک نسخه‌ی ID3v2.4 می‌نشیند و در [outFile] ذخیره می‌کند.
+     *
+     * این متد هیچ دسترسی به حافظه‌ی خارجی لازم ندارد و فقط فایل ورودی را می‌خواند و
+     * در مسیر خروجی (که باید نوشتنی باشد، مثلاً cacheDir) می‌نویسد. برای اینکه
+     * روی فایل اصلی در Android 11+ هم واقعاً بنشیند، خروجی را به
+     * [com.tranik.app.data.util.MediaWriteGateway] بسپار.
      */
-    fun writeTags(filePath: String, tags: Map<String, String>): Result<String> {
+    fun buildTaggedFile(filePath: String, tags: Map<String, String>, outFile: File): Result<File> {
         return try {
             val source = File(filePath)
-            if (!source.exists()) return Result.failure(Exception("فایل یافت نشد"))
+            if (!source.exists()) return Result.failure(FileNotFoundException("فایل یافت نشد: $filePath"))
 
             val mp3 = Mp3File(filePath)
 
@@ -88,67 +94,90 @@ class Id3TagRepository @Inject constructor() {
                 created
             }
 
-            tags["title"]?.let { target.title = it }
-            tags["artist"]?.let { target.artist = it }
-            tags["album"]?.let { target.album = it }
-            tags["albumArtist"]?.let { target.albumArtist = it }
-            tags["year"]?.let { target.year = it }
-            tags["trackNumber"]?.let { target.track = it }
-            tags["comment"]?.let { target.comment = it }
-            tags["composer"]?.let { target.composer = it }
-            tags["lyrics"]?.let { target.lyrics = it }
-            tags["genre"]?.let { value ->
-                val g = value.trim()
-                if (g.isEmpty()) {
-                    target.genreDescription = ""
-                } else {
-                    // در ID3v2.4 ژانر به‌صورت متن آزاد ذخیره می‌شود؛ اگر کاربر عدد TCON
-                    // (ایندکس جدول ژانرهای ID3v1) داده باشد همان ایندکس ست می‌شود.
-                    val index = g.toIntOrNull()
-                    if (index != null && index in 0..255) {
-                        target.setGenre(index)
-                    } else {
-                        try {
-                            target.setGenreDescription(g)
-                        } catch (_: IllegalArgumentException) {
-                            target.setGenreDescription("Other")
-                        }
-                    }
-                }
-            }
-
-            // تگ v2 جدید (ساخته‌شده یا ویرایش‌شده) روی فایل ست شود
+            applyTags(target, tags)
             mp3.setId3v2Tag(target)
 
-            // نسخه v1 حذف می‌شود تا داده‌ی دوگانه و ناهمخوان باقی نماند
+            // نسخه‌ی v1 حذف می‌شود تا داده‌ی دوگانه و ناهمخوان باقی نماند
             if (mp3.hasId3v1Tag()) {
                 mp3.removeId3v1Tag()
             }
 
-            val outPath = "$filePath.tmp"
-            val temp = File(outPath)
-            try {
-                mp3.save(outPath)
-
-                if (!source.canWrite()) {
-                    return Result.failure(Exception("اجازه نوشتن روی فایل وجود ندارد (حافظه خارجی نیاز به دسترسی دارد)"))
-                }
-                if (!source.delete()) {
-                    return Result.failure(Exception("حذف فایل اصلی ممکن نشد — نسخه‌ی ذخیره‌شده در $outPath باقی مانده است"))
-                }
-                if (!temp.renameTo(source)) {
-                    // بازگشت وضعیت: فایل اصلی را از نسخه موقت احیا کن
-                    temp.copyTo(source, overwrite = true)
-                    temp.delete()
-                    return Result.failure(Exception("جایگزینی فایل اصلی ناموفق بود"))
-                }
-                Result.success("تگ‌ها ذخیره شد ✓")
-            } catch (e: Exception) {
-                temp.delete()
-                Result.failure(e)
+            if (outFile.exists()) outFile.delete()
+            mp3.save(outFile.absolutePath)
+            if (!outFile.exists() || outFile.length() == 0L) {
+                return Result.failure(IOException("نوشتن فایل موقت ناموفق بود"))
             }
+            Result.success(outFile)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * نوشتن تگ‌ها مستقیماً روی مسیر فایل (روش قدیمی با File API).
+     *
+     * روی Android 10+ به بالا این روش فقط وقتی کار می‌کند که برنامه مالک فایل باشد
+     * یا دسترسی «مدیریت همه فایل‌ها» را داشته باشد؛ برای حالت عادی از
+     * [com.tranik.app.data.repository.Mp3TagWriter] استفاده شود.
+     */
+    fun writeTags(filePath: String, tags: Map<String, String>): Result<String> {
+        return try {
+            val source = File(filePath)
+            if (!source.exists()) return Result.failure(Exception("فایل یافت نشد"))
+
+            val temp = File("$filePath.tmp")
+            buildTaggedFile(filePath, tags, temp).fold(
+                onSuccess = { },
+                onFailure = { t -> temp.delete(); return Result.failure(t) }
+            )
+
+            if (!source.canWrite()) {
+                temp.delete()
+                return Result.failure(Exception("اجازه نوشتن روی فایل وجود ندارد (حافظه خارجی نیاز به دسترسی دارد)"))
+            }
+            if (!source.delete()) {
+                return Result.failure(Exception("حذف فایل اصلی ممکن نشد — نسخه‌ی ذخیره‌شده در $filePath.tmp باقی مانده است"))
+            }
+            if (!temp.renameTo(source)) {
+                temp.copyTo(source, overwrite = true)
+                temp.delete()
+                return Result.failure(Exception("جایگزینی فایل اصلی ناموفق بود"))
+            }
+            Result.success("تگ‌ها ذخیره شد ✓")
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** قرار دادن مقادیر روی یک تگ ID3v2 (بدون لمس فایل). */
+    private fun applyTags(target: ID3v2, tags: Map<String, String>) {
+        tags["title"]?.let { target.title = it }
+        tags["artist"]?.let { target.artist = it }
+        tags["album"]?.let { target.album = it }
+        tags["albumArtist"]?.let { target.albumArtist = it }
+        tags["year"]?.let { target.year = it }
+        tags["trackNumber"]?.let { target.track = it }
+        tags["comment"]?.let { target.comment = it }
+        tags["composer"]?.let { target.composer = it }
+        tags["lyrics"]?.let { target.lyrics = it }
+        tags["genre"]?.let { value ->
+            val g = value.trim()
+            if (g.isEmpty()) {
+                target.genreDescription = ""
+            } else {
+                // در ID3v2.4 ژانر به‌صورت متن آزاد ذخیره می‌شود؛ اگر کاربر عدد TCON
+                // (ایندکس جدول ژانرهای ID3v1) داده باشد همان ایندکس ست می‌شود.
+                val index = g.toIntOrNull()
+                if (index != null && index in 0..255) {
+                    target.setGenre(index)
+                } else {
+                    try {
+                        target.setGenreDescription(g)
+                    } catch (_: IllegalArgumentException) {
+                        target.setGenreDescription("Other")
+                    }
+                }
+            }
         }
     }
 

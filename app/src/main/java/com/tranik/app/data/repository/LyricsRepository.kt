@@ -64,18 +64,23 @@ class LyricsRepository @Inject constructor() {
      */
     fun saveLrcFile(path: String, lines: List<LyricLine>): Result<String> {
         return try {
-            val synced = lines.filter { it.synced && it.timeMs >= 0 }.sortedBy { it.timeMs }
-            val content = buildString {
-                synced.forEach { line -> append("[${line.lrcTimeTag}]${line.text}").append("\n") }
-            }
+            val content = buildLrcContent(lines)
             if (content.isBlank()) {
                 return Result.failure(Exception("هیچ خط همگام‌سازی‌شده‌ای برای ذخیره وجود ندارد"))
             }
             File(path).writeText(content.trimEnd())
-            Result.success("فایل LRC ذخیره شد ✓ (${synced.size} خط)")
+            Result.success("فایل LRC ذخیره شد ✓ (${lines.count { it.synced && it.timeMs >= 0 }} خط)")
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /** ساخت متن LRC از خطوط (فقط خطوط دارای زمان)، مرتب‌شده بر اساس زمان. */
+    fun buildLrcContent(lines: List<LyricLine>): String {
+        val synced = lines.filter { it.synced && it.timeMs >= 0 }.sortedBy { it.timeMs }
+        return buildString {
+            synced.forEach { line -> append("[").append(line.lrcTimeTag).append("]").append(line.text).append("\n") }
+        }.trimEnd()
     }
 
     /**

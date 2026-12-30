@@ -247,4 +247,12 @@ No folder with audio files exists</string>
     <string name="translation_label">Translation:</string>
     <string name="export_no_format_desc_srt">SubRip — supported by most players</string>
     <string name="folder_summary">%1$s • %2$d songs</string>
+
+    <string name="save_direct_sub_q">If another app created this file, Android will ask you once to “allow editing this file”; saving continues automatically after you confirm.</string>
+
+    <string name="waiting_edit_consent">Waiting for your confirmation in the system dialog…</string>
+
+    <string name="content_edit_permission">Edit file permission</string>
+
+    <string name="lyrics_no_track_hint">No track is playing yet. Play a song from the library first and its lyrics will load here.</string>
 </resources>

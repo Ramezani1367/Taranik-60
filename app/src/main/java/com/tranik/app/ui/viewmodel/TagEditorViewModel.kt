@@ -4,7 +4,11 @@ import com.tranik.app.ui.viewmodel.BaseViewModel
 import androidx.lifecycle.viewModelScope
 import com.tranik.app.data.model.DirtyTag
 import com.tranik.app.data.model.Track
+import android.content.Intent
+import android.content.IntentSender
 import com.tranik.app.data.repository.Id3TagRepository
+import com.tranik.app.data.repository.Mp3TagWriter
+import com.tranik.app.data.repository.TagWriteOutcome
 import com.tranik.app.data.repository.TrackRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -21,13 +25,18 @@ data class TagEditorState(
     val dirtyTags: List<DirtyTag> = emptyList(),
     val isSaving: Boolean = false,
     val saveResult: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    /** دیالوگ اجازه‌ی ویرایش سیستمی باید اجرا شود. */
+    val pendingConsent: IntentSender? = null,
+    /** صفحه‌ی تنظیمات «دسترسی به همه فایل‌ها» باید باز شود. */
+    val pendingSettings: Intent? = null
 )
 
 @HiltViewModel
 class TagEditorViewModel @Inject constructor(
     private val id3TagRepository: Id3TagRepository,
-    private val trackRepository: TrackRepository
+    private val trackRepository: TrackRepository,
+    private val tagWriter: Mp3TagWriter
 ) : BaseViewModel() {
 
     private val _state = MutableStateFlow(TagEditorState())
@@ -72,25 +81,53 @@ class TagEditorViewModel @Inject constructor(
         }
     }
 
-    fun saveID3() {
+    fun saveID3() = saveInternal(retryAfterConsent = false)
+
+    /** بعد از اینکه کاربر در دیالوگ سیستمی «اجازه‌ی ویرایش» را تایید کرد. */
+    fun onConsentGranted() = saveInternal(retryAfterConsent = true)
+
+    fun onConsentDenied() {
+        _state.update {
+            it.copy(
+                pendingConsent = null,
+                pendingSettings = null,
+                isSaving = false,
+                error = "بدون اجازه‌ی ویرایش، تغییرات روی فایل اصلی ذخیره نمی‌شود."
+            )
+        }
+    }
+
+    fun consumePrompts() {
+        _state.update { it.copy(pendingConsent = null, pendingSettings = null) }
+    }
+
+    private fun saveInternal(retryAfterConsent: Boolean) {
         val track = _state.value.track ?: return
         val tags = _state.value.tagFields
 
-        _state.update { it.copy(isSaving = true, saveResult = null, error = null) }
+        _state.update { it.copy(isSaving = true, saveResult = null, error = null, pendingConsent = null, pendingSettings = null) }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val result = id3TagRepository.writeTags(track.filePath, tags)
-            _state.update {
-                it.copy(
-                    isSaving = false,
-                    saveResult = result.getOrNull(),
-                    error = result.exceptionOrNull()?.message
-                )
-            }
-
-            // بروزرسانی کش
-            if (result.isSuccess) {
-                trackRepository.invalidateCache()
+            when (val outcome = tagWriter.write(track.filePath, tags)) {
+                is TagWriteOutcome.Saved -> {
+                    _state.update { it.copy(isSaving = false, saveResult = outcome.message) }
+                    // کش + ایندکس MediaStore تا لیست کتابخانه هم با تگ جدید بخوانده شود
+                    trackRepository.invalidateCache()
+                }
+                is TagWriteOutcome.NeedEditConsent -> _state.update {
+                    it.copy(isSaving = false, pendingConsent = outcome.intentSender)
+                }
+                is TagWriteOutcome.NeedAllFilesAccess -> _state.update {
+                    it.copy(isSaving = false, pendingSettings = outcome.settingsIntent)
+                }
+                is TagWriteOutcome.Error -> _state.update {
+                    it.copy(
+                        isSaving = false,
+                        error = if (retryAfterConsent)
+                            "با وجود اجازه‌ی ویرایش، فایل بازنویسی نشد: ${outcome.message}"
+                        else outcome.message
+                    )
+                }
             }
         }
     }

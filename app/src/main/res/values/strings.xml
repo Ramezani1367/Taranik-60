@@ -247,4 +247,12 @@ https://play.google.com/store/apps/details?id=com.tranik.app</string>
     <string name="translation_label">ترجمه:</string>
     <string name="export_no_format_desc_srt">SubRip — سازگار با اکثر پلیرها</string>
     <string name="folder_summary">%1$s • %2$d آهنگ</string>
+
+    <string name="save_direct_sub_q">اگر فایل را برنامه‌ی دیگری ساخته باشد، اندروید یک بار از شما «اجازه‌ی ویرایش این فایل» را می‌پرسد؛ بعد از تایید، ذخیره خودکار ادامه می‌یابد.</string>
+
+    <string name="waiting_edit_consent">در انتظار تایید اجازه‌ی ویرایش در پنجره‌ی سیستمی…</string>
+
+    <string name="content_edit_permission">اجازه‌ی ویرایش فایل</string>
+
+    <string name="lyrics_no_track_hint">هنوز آهنگی پخش نمی‌شود. اول یک آهنگ را از کتابخانه پخش کن تا متن ترانه‌ی همان آهنگ باز شود.</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.tranik.app.ui.viewmodel
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import android.media.MediaPlayer
 import androidx.lifecycle.viewModelScope
 import android.net.Uri
@@ -22,14 +23,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * وضعیت پخش. عمداً «پیشرفت پخش» از این کلاس بیرون رفته است:
+ * اگر position هر ۲۰۰ms داخل همین state بیاید، هر collectAsState در سطح
+ * Activity (از جمله صفحه‌ی ویرایش تگ) ۵ بار در ثانیه recompose می‌شود و
+ * نوار انتخاب متن (کپی/چسباندن) روی فیلدها چشمک می‌زند.
+ */
+@Immutable
 data class PlayerState(
     val currentTrack: Track? = null,
     val isPlaying: Boolean = false,
     val progress: Float = 0f,
     val currentPositionMs: Long = 0,
     val totalDurationMs: Long = 0,
-    val karaokeLines: List<LyricLine> = emptyList(),
-    val activeKaraokeIndex: Int = -1,
     val miniPlayerVisible: Boolean = false,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
@@ -42,6 +48,24 @@ data class PlayerState(
 
 enum class RepeatMode { OFF, ALL, ONE }
 
+/**
+ * متن همگام (karaoke). جدا از [PlayerState] نگه داشته می‌شود چون با هر خط ترانه
+ * تغییر می‌کند و نباید کل صفحه‌ها را recompose کند.
+ */
+@Immutable
+data class KaraokeState(
+    val lines: List<LyricLine> = emptyList(),
+    val activeIndex: Int = -1
+)
+
+/** فقط پیشرفت پخش — با نرخ بالا آپدیت می‌شود و جدا از [PlayerState] نگه داشته می‌شود. */
+@Immutable
+data class PlayerProgress(
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val percent: Float = 0f
+)
+
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
@@ -51,6 +75,12 @@ class PlayerViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(PlayerState())
     val state = _state.asStateFlow()
+
+    private val _progress = MutableStateFlow(PlayerProgress())
+    val progress = _progress.asStateFlow()
+
+    private val _karaoke = MutableStateFlow(KaraokeState())
+    val karaoke = _karaoke.asStateFlow()
 
     private var mediaPlayer: MediaPlayer? = null
     private var progressJob: Job? = null
@@ -81,6 +111,9 @@ class PlayerViewModel @Inject constructor(
         val queueIndex = allTracks.indexOf(track).let { if (it >= 0) it else 0 }
         val loadKaraoke = _state.value.autoSync
 
+        _progress.value = PlayerProgress(0L, track.durationMs, 0f)
+        _karaoke.value = KaraokeState()
+
         _state.update {
             it.copy(
                 currentTrack = track,
@@ -88,8 +121,6 @@ class PlayerViewModel @Inject constructor(
                 progress = 0f,
                 currentPositionMs = 0,
                 totalDurationMs = track.durationMs,
-                karaokeLines = emptyList(),
-                activeKaraokeIndex = -1,
                 queue = allTracks,
                 queueIndex = queueIndex
             )
@@ -101,8 +132,8 @@ class PlayerViewModel @Inject constructor(
                 val lrcPath = lyricsRepository.findLrcForTrack(track.filePath)
                 val lines = if (lrcPath != null) lyricsRepository.readLrcFile(lrcPath) else emptyList()
                 if (lines.isNotEmpty() && _state.value.currentTrack?.id == track.id) {
-                    _state.update { it.copy(karaokeLines = lines) }
-                    updateKaraokeIndex(_state.value.currentPositionMs)
+                    _karaoke.value = KaraokeState(lines = lines)
+                    updateKaraokeIndex(_progress.value.positionMs)
                 }
             }
         }
@@ -117,6 +148,7 @@ class PlayerViewModel @Inject constructor(
                         prepared.playbackParams = prepared.playbackParams.setSpeed(_state.value.playbackSpeed)
                     }
                     prepared.start()
+                    _progress.value = _progress.value.copy(durationMs = prepared.duration.toLong())
                     _state.update {
                         it.copy(isPlaying = true, totalDurationMs = prepared.duration.toLong())
                     }
@@ -154,6 +186,7 @@ class PlayerViewModel @Inject constructor(
                     try {
                         mp.seekTo(0)
                         mp.start()
+                        _progress.value = _progress.value.copy(positionMs = 0L, percent = 0f)
                         _state.update { it.copy(progress = 0f, currentPositionMs = 0) }
                         startProgressTracking()
                     } catch (_: Exception) {}
@@ -193,6 +226,7 @@ class PlayerViewModel @Inject constructor(
         try {
             val pos = (mp.duration * percent / 100f).toInt()
             mp.seekTo(pos)
+            _progress.value = PlayerProgress(pos.toLong(), mp.duration.toLong(), percent)
             _state.update { it.copy(progress = percent, currentPositionMs = pos.toLong()) }
             updateKaraokeIndex(pos.toLong())
         } catch (_: Exception) {}
@@ -212,6 +246,7 @@ class PlayerViewModel @Inject constructor(
         if (s.queue.isEmpty()) return
         if (s.currentPositionMs > 3000) {
             try { mediaPlayer?.seekTo(0) } catch (_: Exception) {}
+            _progress.value = _progress.value.copy(positionMs = 0L, percent = 0f)
             _state.update { it.copy(progress = 0f, currentPositionMs = 0) }
         } else {
             val prevIndex = if (s.queueIndex > 0) s.queueIndex - 1 else s.queue.size - 1
@@ -255,6 +290,9 @@ class PlayerViewModel @Inject constructor(
         return s.queue[s.queueIndex]
     }
 
+    /** موقعیت فعلی پخش (برای stamped کردن متن ترانه). */
+    fun currentPositionMs(): Long = _progress.value.positionMs
+
     fun getAlbumArtUri(albumId: Long): Uri = trackRepository.getAlbumArtUri(albumId)
 
     // ── PlayerService.Callback ──
@@ -274,7 +312,9 @@ class PlayerViewModel @Inject constructor(
                         val current = mp.currentPosition.toLong()
                         val total = mp.duration.toLong()
                         val pct = if (total > 0) (current.toFloat() / total) * 100f else 0f
-                        _state.update { it.copy(progress = pct, currentPositionMs = current) }
+                        // فقط flow سبک آپدیت می‌شود؛ PlayerState دست‌نخورده می‌ماند تا
+                        // صفحات (مثل ویرایش تگ) recompose نشوند.
+                        _progress.value = PlayerProgress(current, total, pct)
                         updateKaraokeIndex(current)
                     } catch (_: Exception) {}
                 }
@@ -284,11 +324,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun updateKaraokeIndex(currentMs: Long) {
-        val lines = _state.value.karaokeLines
+        val lines = _karaoke.value.lines
         if (lines.isEmpty()) return
         val index = lines.indexOfLast { it.timeMs in 0..currentMs }
-        if (index != _state.value.activeKaraokeIndex) {
-            _state.update { it.copy(activeKaraokeIndex = index) }
+        if (index != _karaoke.value.activeIndex) {
+            _karaoke.value = _karaoke.value.copy(activeIndex = index)
             if (index >= 0 && index != lastNotifiedLyricIndex) {
                 lastNotifiedLyricIndex = index
                 val line = lines[index]

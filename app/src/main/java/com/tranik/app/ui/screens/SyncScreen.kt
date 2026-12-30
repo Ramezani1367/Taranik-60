@@ -24,6 +24,7 @@ import com.tranik.app.data.model.LyricLine
 import com.tranik.app.data.model.Track
 import com.tranik.app.data.model.formatDuration
 import com.tranik.app.ui.theme.*
+import com.tranik.app.ui.components.MediaConsentEffect
 import com.tranik.app.ui.viewmodel.PlayerViewModel
 import com.tranik.app.ui.viewmodel.SyncViewModel
 import com.tranik.app.ui.viewmodel.LyricsViewModel
@@ -37,6 +38,7 @@ fun SyncScreen(
 ) {
     val syncState by vm.state.collectAsState()
     val playerState by playerVm.state.collectAsState()
+    val playerProgress by playerVm.progress.collectAsState()
     val lyricsState by lyricsVm.state.collectAsState()
     val track = playerState.currentTrack
 
@@ -54,6 +56,14 @@ fun SyncScreen(
             vm.loadLyrics(lyricsVm.getLinesForSync())
         }
     }
+
+    MediaConsentEffect(
+        pendingSender = syncState.pendingConsent,
+        pendingSettings = syncState.pendingSettings,
+        onGranted = { vm.onConsentGranted() },
+        onDenied = { vm.onConsentDenied() },
+        consume = { vm.consumePrompts() }
+    )
 
     Column(Modifier.fillMaxSize().background(Bg)) {
 
@@ -87,7 +97,7 @@ fun SyncScreen(
                     )
                 }
                 Text(
-                    formatDuration(playerState.currentPositionMs),
+                    formatDuration(playerProgress.positionMs),
                     fontSize = 13.sp, color = Accent, fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.weight(1f))
@@ -117,7 +127,7 @@ fun SyncScreen(
                     SyncLineItem(
                         line = line,
                         isCurrent = i == syncState.currentIndex,
-                        onStamp = { vm.stampLine(playerState.currentPositionMs) },
+                        onStamp = { vm.stampLine(playerProgress.positionMs) },
                         onAdjust = { delta -> vm.adjustTime(i, delta) }
                     )
                 }
@@ -127,7 +137,7 @@ fun SyncScreen(
         // Bottom Controls
         Column(Modifier.padding(18.dp)) {
             Button(
-                onClick = { vm.stampLine(playerState.currentPositionMs) },
+                onClick = { vm.stampLine(playerProgress.positionMs) },
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 shape = RoundedCornerShape(14.dp),
@@ -194,6 +204,21 @@ fun SyncScreen(
                         Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.content_check), tint = Success, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(msg, color = Success, fontSize = 13.sp)
+                    }
+                }
+            }
+
+            // خطای ذخیره (قبلاً اصلاً نمایش داده نمی‌شد)
+            syncState.error?.let { err ->
+                Spacer(Modifier.height(8.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Error.copy(0.15f)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Error, contentDescription = stringResource(R.string.content_error), tint = Error, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(err, color = Error, fontSize = 12.sp)
                     }
                 }
             }

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.tranik.app.R
 import com.tranik.app.data.model.Track
 import com.tranik.app.ui.theme.*
+import com.tranik.app.ui.components.MediaConsentEffect
 import com.tranik.app.ui.viewmodel.LyricsViewModel
 
 @Composable
@@ -28,6 +29,15 @@ fun LyricsEditorScreen(
 ) {
     val state by vm.state.collectAsState()
 
+    // دیالوگ اجازه‌ی نوشتن روی حافظه‌ی مشترک + تلاش دوباره
+    MediaConsentEffect(
+        pendingSender = state.pendingConsent,
+        pendingSettings = state.pendingSettings,
+        onGranted = { vm.onConsentGranted() },
+        onDenied = { vm.onConsentDenied() },
+        consume = { vm.consumePrompts() }
+    )
+
     Column(Modifier.fillMaxSize().background(Bg).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back), tint = TextSecondary) }
@@ -35,7 +45,21 @@ fun LyricsEditorScreen(
             Spacer(Modifier.weight(1f))
             state.track?.let { Text(it.displayName, fontSize = 11.sp, color = TextHint, maxLines = 1) }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
+        if (state.track == null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Surface),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    stringResource(R.string.lyrics_no_track_hint),
+                    fontSize = 12.sp,
+                    color = TextHint,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !state.isLrcFormat, onClick = { vm.setLrcFormat(false) }, label = { Text(stringResource(R.string.plain_text)) })
             FilterChip(selected = state.isLrcFormat, onClick = { vm.setLrcFormat(true) }, label = { Text(stringResource(R.string.lrc_format)) })

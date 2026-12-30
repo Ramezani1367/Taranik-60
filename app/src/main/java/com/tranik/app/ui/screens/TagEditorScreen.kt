@@ -5,12 +5,26 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.app.Activity
+import android.os.Build
+import android.os.Environment
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -27,8 +41,36 @@ fun TagEditorScreen(vm: TagEditorViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsState()
     val track = state.track
     val tags = state.tagFields
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var showMoreFields by remember { mutableStateOf(false) }
     var showConfirmDialog by remember { mutableStateOf(false) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+
+    // ── اجازه‌ی ویرایش فایل (scoped storage در Android 10+) ──
+    val consentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) vm.onConsentGranted() else vm.onConsentDenied()
+    }
+    val allFilesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        val granted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
+        if (granted) vm.onConsentGranted() else vm.onConsentDenied()
+    }
+
+    LaunchedEffect(state.pendingConsent) {
+        val sender = state.pendingConsent ?: return@LaunchedEffect
+        vm.consumePrompts()
+        runCatching { consentLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+            .onFailure { vm.onConsentDenied() }
+    }
+    LaunchedEffect(state.pendingSettings) {
+        val intent = state.pendingSettings ?: return@LaunchedEffect
+        vm.consumePrompts()
+        runCatching { allFilesLauncher.launch(intent) }.onFailure { vm.onConsentDenied() }
+    }
 
     Column(Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -75,25 +117,40 @@ fun TagEditorScreen(vm: TagEditorViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
 
-        TagField(stringResource(R.string.tag_title), tags["title"] ?: "") { vm.updateField("title", it) }
-        Spacer(Modifier.height(8.dp))
-        TagField(stringResource(R.string.tag_artist), tags["artist"] ?: "") { vm.updateField("artist", it) }
-        Spacer(Modifier.height(8.dp))
-        TagField(stringResource(R.string.tag_album), tags["album"] ?: "") { vm.updateField("album", it) }
+        // ── فیلدها با زنجیره‌ی فوکوس: «بعدی/Done» روی کیبورد به فیلد بعدی می‌رود ──
+        val specs = listOf(
+            TagFieldSpec("title", stringResource(R.string.tag_title), KeyboardType.Text),
+            TagFieldSpec("artist", stringResource(R.string.tag_artist), KeyboardType.Text),
+            TagFieldSpec("album", stringResource(R.string.tag_album), KeyboardType.Text),
+            TagFieldSpec("albumArtist", stringResource(R.string.tag_album_artist), KeyboardType.Text),
+            TagFieldSpec("year", stringResource(R.string.tag_year), KeyboardType.Number),
+            TagFieldSpec("trackNumber", stringResource(R.string.track_number_short), KeyboardType.Number),
+            TagFieldSpec("genre", stringResource(R.string.tag_genre), KeyboardType.Text),
+            TagFieldSpec("composer", stringResource(R.string.tag_composer), KeyboardType.Text),
+            TagFieldSpec("comment", stringResource(R.string.tag_comment), KeyboardType.Text)
+        )
+        val visibleSpecs = if (showMoreFields) specs else specs.take(3)
+        val focusers = remember { specs.indices.map { FocusRequester() } }
 
-        if (showMoreFields) {
+        visibleSpecs.forEachIndexed { index, spec ->
+            val globalIndex = specs.indexOfFirst { it.key == spec.key }
+            val isLast = index == visibleSpecs.lastIndex
+            TagField(
+                label = spec.label,
+                value = tags[spec.key] ?: "",
+                keyboardType = spec.keyboardType,
+                isLast = isLast,
+                focusRequester = focusers[globalIndex],
+                onNext = {
+                    runCatching { focusers[globalIndex + 1].requestFocus() }
+                },
+                onDone = {
+                    focusManager.clearFocus(force = true)
+                    keyboard?.hide()
+                },
+                onValueChange = { vm.updateField(spec.key, it) }
+            )
             Spacer(Modifier.height(8.dp))
-            TagField(stringResource(R.string.tag_album_artist), tags["albumArtist"] ?: "") { vm.updateField("albumArtist", it) }
-            Spacer(Modifier.height(8.dp))
-            TagField(stringResource(R.string.tag_year), tags["year"] ?: "") { vm.updateField("year", it) }
-            Spacer(Modifier.height(8.dp))
-            TagField(stringResource(R.string.track_number_short), tags["trackNumber"] ?: "") { vm.updateField("trackNumber", it) }
-            Spacer(Modifier.height(8.dp))
-            TagField(stringResource(R.string.tag_genre), tags["genre"] ?: "") { vm.updateField("genre", it) }
-            Spacer(Modifier.height(8.dp))
-            TagField(stringResource(R.string.tag_composer), tags["composer"] ?: "") { vm.updateField("composer", it) }
-            Spacer(Modifier.height(8.dp))
-            TagField(stringResource(R.string.tag_comment), tags["comment"] ?: "") { vm.updateField("comment", it) }
         }
 
         TextButton(onClick = { showMoreFields = !showMoreFields }) { Icon(if (showMoreFields) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(if (showMoreFields) R.string.show_less else R.string.more_fields), color = AccentAlt, fontSize = 13.sp) }
@@ -106,7 +163,18 @@ fun TagEditorScreen(vm: TagEditorViewModel, onBack: () -> Unit) {
         }
 
         Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.save_direct_sub), fontSize = 11.sp, color = TextHint)
+        Text(
+            stringResource(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) R.string.save_direct_sub_q
+                else R.string.save_direct_sub
+            ),
+            fontSize = 11.sp,
+            color = TextHint
+        )
+        if (state.pendingConsent != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.waiting_edit_consent), fontSize = 12.sp, color = AccentAlt)
+        }
 
         state.saveResult?.let { msg ->
             Spacer(Modifier.height(8.dp))
@@ -124,9 +192,54 @@ fun TagEditorScreen(vm: TagEditorViewModel, onBack: () -> Unit) {
     }
 }
 
+/** یک فیلد تگ: نوع کیبورد + اقدام Ime (بعدی/Done) + اتصال FocusRequester. */
+private data class TagFieldSpec(
+    val key: String,
+    val label: String,
+    val keyboardType: KeyboardType
+)
+
 @Composable
-private fun TagField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(value = value, onValueChange = onValueChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimary, unfocusedTextColor = TextSecondary, focusedBorderColor = Accent, unfocusedBorderColor = SurfaceVariant, cursorColor = Accent), shape = RoundedCornerShape(12.dp), singleLine = true)
+private fun TagField(
+    label: String,
+    value: String,
+    keyboardType: KeyboardType,
+    isLast: Boolean,
+    focusRequester: FocusRequester,
+    onNext: () -> Unit,
+    onDone: () -> Unit,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { newValue ->
+            // فیلدهای عددی فقط رقم قبول می‌کنند (سال ۱۳۹۹ / شماره ۴)
+            if (keyboardType == KeyboardType.Number) {
+                if (newValue.all { it.isDigit() } && newValue.length <= 4) onValueChange(newValue)
+            } else {
+                onValueChange(newValue)
+            }
+        },
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = TextPrimary,
+            unfocusedTextColor = TextSecondary,
+            focusedBorderColor = Accent,
+            unfocusedBorderColor = SurfaceVariant,
+            cursorColor = Accent
+        ),
+        shape = RoundedCornerShape(12.dp),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType,
+            imeAction = if (isLast) ImeAction.Done else ImeAction.Next
+        ),
+        keyboardActions = KeyboardActions(
+            onNext = { onNext() },
+            onDone = { onDone() }
+        )
+    )
 }
 
 @Composable

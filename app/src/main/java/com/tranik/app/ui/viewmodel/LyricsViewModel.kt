@@ -4,7 +4,11 @@ import com.tranik.app.ui.viewmodel.BaseViewModel
 import androidx.lifecycle.viewModelScope
 import com.tranik.app.data.model.LyricLine
 import com.tranik.app.data.model.Track
+import android.content.Intent
+import android.content.IntentSender
 import com.tranik.app.data.repository.LyricsRepository
+import com.tranik.app.data.util.MediaWriteGateway
+import com.tranik.app.data.util.MediaWriteResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,12 +24,15 @@ data class LyricsState(
     val isLrcFormat: Boolean = false,
     val isSaving: Boolean = false,
     val saveResult: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val pendingConsent: IntentSender? = null,
+    val pendingSettings: Intent? = null
 )
 
 @HiltViewModel
 class LyricsViewModel @Inject constructor(
-    private val lyricsRepository: LyricsRepository
+    private val lyricsRepository: LyricsRepository,
+    private val gateway: MediaWriteGateway
 ) : BaseViewModel() {
 
     private val _state = MutableStateFlow(LyricsState())
@@ -36,19 +43,16 @@ class LyricsViewModel @Inject constructor(
 
         viewModelScope.launch(Dispatchers.IO) {
             // پیدا کردن فایل لیریک متناظر
-            val lrcPath = lyricsRepository.findLrcForTrack(track.filePath)
-            if (lrcPath != null) {
-                // لیریک همگام‌سازی شده LRC
-                val lines = lyricsRepository.readLrcFile(lrcPath)
-                val text = lines.joinToString("\n") { line ->
-                    if (line.synced) "[${line.lrcTimeTag}]${line.text}" else line.text
-                }
-                _state.update { it.copy(lyricsText = text, isLrcFormat = true) }
+            val lrcPath = track.filePath.substringBeforeLast(".") + ".lrc"
+            // فایل‌های .lrc/.txt در MediaStore ایندکس نمی‌شوند؛ gateway هم File API و هم
+            // ContentResolver را امتحان می‌کند (خواندن از آی‌تم ایندکس‌شده).
+            val lrcText = gateway.readTextFile(lrcPath)
+            if (!lrcText.isNullOrBlank()) {
+                _state.update { it.copy(lyricsText = lrcText.trimEnd(), isLrcFormat = true) }
             } else {
-                // فایل txt با همون نام
                 val txtPath = track.filePath.substringBeforeLast(".") + ".txt"
-                val text = lyricsRepository.readPlainTextFile(txtPath)
-                _state.update { it.copy(lyricsText = text, isLrcFormat = false) }
+                val text = gateway.readTextFile(txtPath).orEmpty()
+                _state.update { it.copy(lyricsText = text, isLrcFormat = text.isNotBlank()) }
             }
         }
     }
@@ -65,36 +69,72 @@ class LyricsViewModel @Inject constructor(
         _state.update { it.copy(lyricsText = "") }
     }
 
-    fun saveLyrics() {
+    fun saveLyrics() = saveInternal(retryAfterConsent = false)
+
+    /** بعد از تایید دیالوگ اجازه‌ی ویرایش / دسترسی همه فایل‌ها */
+    fun onConsentGranted() = saveInternal(retryAfterConsent = true)
+
+    fun onConsentDenied() {
+        _state.update {
+            it.copy(
+                isSaving = false,
+                pendingConsent = null,
+                pendingSettings = null,
+                error = "بدون اجازه‌ی نوشتن، فایل ترانه ذخیره نشد. برای ویرایش فایل‌های ساخته‌شده‌ی برنامه‌های دیگر، دسترسی «مدیریت همه فایل‌ها» را از تنظیمات فعال کن."
+            )
+        }
+    }
+
+    fun consumePrompts() {
+        _state.update { it.copy(pendingConsent = null, pendingSettings = null) }
+    }
+
+    private fun saveInternal(retryAfterConsent: Boolean) {
         val track = _state.value.track ?: return
         val text = _state.value.lyricsText
         val isLrc = _state.value.isLrcFormat
 
-        _state.update { it.copy(isSaving = true, saveResult = null, error = null) }
+        _state.update { it.copy(isSaving = true, saveResult = null, error = null, pendingConsent = null, pendingSettings = null) }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val result = if (isLrc) {
-                val lrcPath = lyricsRepository.createLrcForTrack(track.filePath)
-                // مهم: متن LRC باید با پارسر LRC خوانده شود تا برچسب‌های زمانی حفظ شوند.
-                // parsePlainText همه‌ی خطوط را بدون زمان (timeMs = -1) می‌داد و در نتیجه
-                // saveLrcFile (که فقط خطوط همگام را می‌نویسد) فایل را خالی می‌کرد.
+            val basePath = track.filePath.substringBeforeLast(".")
+            val (path, content) = if (isLrc) {
                 val parsed = lyricsRepository.parseLrcText(text)
                 if (parsed.isEmpty()) {
-                    Result.failure(Exception("هیچ خط همگام‌سازی‌شده‌ای پیدا نشد — خطوط باید با برچسب [mm:ss.xx] شروع شوند"))
-                } else {
-                    lyricsRepository.saveLrcFile(lrcPath, parsed)
+                    _state.update {
+                        it.copy(
+                            isSaving = false,
+                            error = "هیچ خط زمان‌دار پیدا نشد — برای فرمت LRC خطوط باید با برچسب [mm:ss.xx] شروع شوند، یا حالت «متن ساده» را انتخاب کن."
+                        )
+                    }
+                    return@launch
                 }
+                "$basePath.lrc" to lyricsRepository.buildLrcContent(parsed)
             } else {
-                val txtPath = track.filePath.substringBeforeLast(".") + ".txt"
-                lyricsRepository.savePlainText(txtPath, text)
+                "$basePath.txt" to text
             }
 
-            _state.update {
-                it.copy(
-                    isSaving = false,
-                    saveResult = result.getOrNull(),
-                    error = result.exceptionOrNull()?.message
-                )
+            when (val result = gateway.writeTextFile(path, content)) {
+                is MediaWriteResult.Success -> _state.update {
+                    it.copy(
+                        isSaving = false,
+                        saveResult = if (isLrc)
+                            "فایل LRC ذخیره شد ✓ (${content.lines().count { l -> l.startsWith("[") }} خط)"
+                        else "متن ترانه ذخیره شد ✓"
+                    )
+                }
+                is MediaWriteResult.NeedsConsent -> _state.update {
+                    it.copy(isSaving = false, pendingConsent = result.intentSender)
+                }
+                is MediaWriteResult.NeedsAllFilesAccess -> _state.update {
+                    it.copy(isSaving = false, pendingSettings = result.settingsIntent)
+                }
+                is MediaWriteResult.Failed -> _state.update {
+                    it.copy(
+                        isSaving = false,
+                        error = if (retryAfterConsent) "با وجود اجازه، فایل نوشته نشد: ${result.message}" else result.message
+                    )
+                }
             }
         }
     }
