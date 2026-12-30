@@ -87,8 +87,10 @@ android {
         }
     }
 
-        lint {
+    lint {
         disable += "MissingClass"
+        // فعلاً lint ساخت را متوقف نمی‌کند: در CI به‌صورت جداگانه (continue-on-error)
+        // گزارش می‌شود. بعد از پاک‌سازی موارد گزارش‌شده، abortOnError را true کنید.
         abortOnError = false
         checkReleaseBuilds = false
         warningsAsErrors = false
