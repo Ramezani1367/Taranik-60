@@ -41,6 +41,7 @@ fun SyncScreen(
     val playerProgress by playerVm.progress.collectAsState()
     val lyricsState by lyricsVm.state.collectAsState()
     val track = playerState.currentTrack
+    var selectMode by remember { mutableStateOf(false) }
 
     // لود لیریک واقعی از ViewModel
     LaunchedEffect(track) {
@@ -122,12 +123,26 @@ fun SyncScreen(
                 }
             }
         } else {
+            // ── پنل تنظیم دقیق: جابه‌جایی خط انتخابی یا همهٔ خطوط + سرعت پخش ──
+            SyncFineTunePanel(
+                selectMode = selectMode,
+                onSelectMode = { selectMode = !selectMode },
+                currentIndex = syncState.currentIndex,
+                lineCount = syncState.totalCount,
+                playbackSpeed = playerState.playbackSpeed,
+                onNudgeCurrent = { delta -> vm.nudgeCurrent(delta) },
+                onShiftAll = { delta -> vm.shiftAllLines(delta) },
+                onSpeed = { speed -> playerVm.setPlaybackSpeed(speed) },
+                onUndo = { vm.undoLastStamp() },
+                canUndo = syncState.canUndo
+            )
+
             LazyColumn(Modifier.weight(1f).padding(horizontal = 18.dp)) {
                 itemsIndexed(syncState.lines) { i, line ->
                     SyncLineItem(
                         line = line,
                         isCurrent = i == syncState.currentIndex,
-                        onStamp = { vm.stampLine(playerProgress.positionMs) },
+                        onStamp = { if (selectMode) vm.selectLine(i) else vm.stampLine(playerProgress.positionMs) },
                         onAdjust = { delta -> vm.adjustTime(i, delta) }
                     )
                 }
@@ -278,5 +293,122 @@ private fun SyncLineItem(
         } else if (isCurrent) {
             Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.current), tint = Accent, modifier = Modifier.size(18.dp))
         }
+    }
+}
+
+/**
+ * پنل تنظیم دقیق — طبق دیزاین: جابه‌جایی ریز خط انتخاب‌شده یا همهٔ خطوط
+ * (چون گاهی کل ترانه با یک فاصلهٔ ثابت جلو یا عقب رفته) + سرعت پخش برای
+ * گرفتن دقیق‌تر زمان خطوط.
+ */
+@Composable
+private fun SyncFineTunePanel(
+    selectMode: Boolean,
+    onSelectMode: () -> Unit,
+    currentIndex: Int,
+    lineCount: Int,
+    playbackSpeed: Float,
+    onNudgeCurrent: (Long) -> Unit,
+    onShiftAll: (Long) -> Unit,
+    onSpeed: (Float) -> Unit,
+    onUndo: () -> Unit,
+    canUndo: Boolean
+) {
+    Surface(shape = RoundedCornerShape(10.dp), color = Surface, border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Tune, contentDescription = null, tint = Accent, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.fine_tune_title),
+                    fontSize = 11.sp,
+                    color = TextHint,
+                    letterSpacing = 0.6.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    onClick = onSelectMode,
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (selectMode) Accent else SurfaceVariant,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (selectMode) Accent else Border)
+                ) {
+                    Text(
+                        stringResource(R.string.fine_tune_select_line),
+                        fontSize = 11.sp,
+                        color = if (selectMode) Color.White else TextTertiary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.fine_tune_current_line, currentIndex + 1, lineCount), fontSize = 11.sp, color = TextTertiary, modifier = Modifier.width(86.dp))
+                NudgeButton("-500") { onNudgeCurrent(-500) }
+                NudgeButton("-50") { onNudgeCurrent(-50) }
+                NudgeButton("-10") { onNudgeCurrent(-10) }
+                NudgeButton("+10") { onNudgeCurrent(10) }
+                NudgeButton("+50") { onNudgeCurrent(50) }
+                NudgeButton("+500") { onNudgeCurrent(500) }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.fine_tune_all_lines), fontSize = 11.sp, color = TextTertiary, modifier = Modifier.width(86.dp))
+                NudgeButton("-1s") { onShiftAll(-1000) }
+                NudgeButton("-0.2s") { onShiftAll(-200) }
+                NudgeButton("-50") { onShiftAll(-50) }
+                NudgeButton("+50") { onShiftAll(50) }
+                NudgeButton("+0.2s") { onShiftAll(200) }
+                NudgeButton("+1s") { onShiftAll(1000) }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.speed_label), fontSize = 11.sp, color = TextHint)
+                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f).forEach { speed ->
+                    val active = playbackSpeed == speed
+                    Surface(
+                        onClick = { onSpeed(speed) },
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (active) Accent.copy(0.14f) else SurfaceVariant,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) Accent else Border)
+                    ) {
+                        Text(
+                            "${speed}x",
+                            fontSize = 10.5.sp,
+                            color = if (active) AccentAlt else TextTertiary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onUndo, enabled = canUndo) {
+                    Icon(Icons.Default.Undo, contentDescription = null, tint = if (canUndo) Accent else TextHint, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.sync_undo), fontSize = 11.sp, color = if (canUndo) Accent else TextHint)
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.fine_tune_hint), fontSize = 10.5.sp, color = TextHint)
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
+@Composable
+private fun NudgeButton(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = SurfaceVariant,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Border),
+        modifier = Modifier.padding(end = 4.dp)
+    ) {
+        Text(label, fontSize = 10.5.sp, color = TextSecondary, modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
     }
 }

@@ -1,6 +1,9 @@
 package com.tranik.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -10,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -28,6 +32,13 @@ fun LyricsEditorScreen(
     onBack: () -> Unit
 ) {
     val state by vm.state.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    var sourceTab by remember { mutableStateOf(LyricsSourceTab.TYPE) }
+
+    // انتخاب فایل tr.lrc/txt از مدیر فایل
+    val fileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { vm.loadFromFile(it) } }
 
     // دیالوگ اجازه‌ی نوشتن روی حافظه‌ی مشترک + تلاش دوباره
     MediaConsentEffect(
@@ -60,6 +71,63 @@ fun LyricsEditorScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
+        // ── منبع ورودی: تایپ / چسباندن / فایل ──
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LyricsSourceTab.entries.forEach { tab ->
+                val label = when (tab) {
+                    LyricsSourceTab.TYPE -> stringResource(R.string.src_tab_type)
+                    LyricsSourceTab.PASTE -> stringResource(R.string.src_tab_paste)
+                    LyricsSourceTab.FILE -> stringResource(R.string.src_tab_file)
+                }
+                Surface(
+                    onClick = { sourceTab = tab },
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (sourceTab == tab) Accent else SurfaceVariant,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (sourceTab == tab) Accent else Border)
+                ) {
+                    Text(
+                        label,
+                        fontSize = 12.sp,
+                        color = if (sourceTab == tab) Color.White else TextTertiary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        when (sourceTab) {
+            LyricsSourceTab.TYPE -> Unit
+            LyricsSourceTab.PASTE -> {
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { vm.pasteFromClipboard(clipboard.getText()?.text.orEmpty()) },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
+                ) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.paste_from_clipboard), fontSize = 13.sp)
+                }
+            }
+            LyricsSourceTab.FILE -> {
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { fileLauncher.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
+                ) {
+                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.pick_lyrics_file), fontSize = 13.sp)
+                }
+            }
+        }
+
+        state.sourceNote?.let { note ->
+            Spacer(Modifier.height(8.dp))
+            Text(note, fontSize = 11.5.sp, color = TextTertiary)
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !state.isLrcFormat, onClick = { vm.setLrcFormat(false) }, label = { Text(stringResource(R.string.plain_text)) })
             FilterChip(selected = state.isLrcFormat, onClick = { vm.setLrcFormat(true) }, label = { Text(stringResource(R.string.lrc_format)) })
@@ -110,3 +178,6 @@ fun LyricsEditorScreen(
         }
     }
 }
+
+/** تب‌های منبع ورودی متن ترانه. */
+enum class LyricsSourceTab { TYPE, PASTE, FILE }

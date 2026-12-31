@@ -150,6 +150,8 @@ sealed class Screen(val route: String, @StringRes val labelRes: Int) {
     object Translate : Screen("translate", R.string.content_translate)
     object Export : Screen("export", R.string.export_title)
     object Settings : Screen("settings", R.string.nav_settings)
+    /** نمایش تمام‌صفحهٔ ترانه (کارائوکه/اسکرول/صفحه‌ای). */
+    object FullLyrics : Screen("full_lyrics", R.string.lyrics_preview_title)
 }
 
 @Composable
@@ -239,7 +241,9 @@ fun TarAnikAppContent() {
                     PlayerScreen(
                         vm = playerVm,
                         onTranslate = { navController.navigate(Screen.Translate.route) },
-                        onExport = { navController.navigate(Screen.Export.route) }
+                        onExport = { navController.navigate(Screen.Export.route) },
+                        onLyrics = { navController.navigate(Screen.FullLyrics.route) },
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable(Screen.Tags.route) {
@@ -282,6 +286,14 @@ fun TarAnikAppContent() {
                     val exportVm: ExportViewModel = hiltViewModel()
                     ExportScreen(vm = exportVm, currentTrack = currentTrack, onBack = { navController.popBackStack() })
                 }
+                composable(Screen.FullLyrics.route) {
+                    FullLyricsScreen(
+                        playerVm = playerVm,
+                        onTranslate = { navController.navigate(Screen.Translate.route) },
+                        onEditLyrics = { navController.navigate(Screen.Lyrics.route) },
+                        onClose = { navController.popBackStack() }
+                    )
+                }
                 composable(Screen.Settings.route) {
                     val settingsVm: SettingsViewModel = hiltViewModel()
                     SettingsScreen(vm = settingsVm, onBack = { navController.popBackStack() })
@@ -299,7 +311,7 @@ fun BottomNav(currentRoute: String?, onNav: (Screen) -> Unit) {
             val selected = when (screen) {
                 // ترجمه / خروجی / همگام‌سازی از صفحه‌ی پلیر باز می‌شوند → تب پلیر روشن بماند
                 Screen.Player -> currentRoute in listOf(
-                    Screen.Player.route, Screen.Translate.route, Screen.Export.route, Screen.Sync.route
+                    Screen.Player.route, Screen.Translate.route, Screen.Export.route, Screen.Sync.route, Screen.FullLyrics.route
                 )
                 Screen.Settings -> currentRoute == Screen.Settings.route
                 else -> currentRoute == screen.route

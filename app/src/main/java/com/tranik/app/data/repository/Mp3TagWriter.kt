@@ -40,11 +40,21 @@ class Mp3TagWriter @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
 
-    suspend fun write(filePath: String, tags: Map<String, String>): TagWriteOutcome =
+    /**
+     * @param coverBytes کاور جدید (اگر کاربر کاور را عوض کرده). خالی = بدون تغییر.
+     * @param clearCover حذف فریم کاور از فایل.
+     */
+    suspend fun write(
+        filePath: String,
+        tags: Map<String, String>,
+        coverBytes: ByteArray? = null,
+        coverMimeType: String = "image/jpeg",
+        clearCover: Boolean = false
+    ): TagWriteOutcome =
         withContext(Dispatchers.IO) {
             val temp = File(context.cacheDir, "tarnik-tag-${System.nanoTime()}.mp3")
             try {
-                val built = id3TagRepository.buildTaggedFile(filePath, tags, temp)
+                val built = id3TagRepository.buildTaggedFile(filePath, tags, temp, coverBytes, coverMimeType, clearCover)
                 val prepared = built.getOrElse {
                     return@withContext TagWriteOutcome.Error(
                         it.message ?: "ساخت فایل آماده‌ی ذخیره ناموفق بود"

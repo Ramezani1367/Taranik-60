@@ -77,7 +77,14 @@ class Id3TagRepository @Inject constructor() {
      * روی فایل اصلی در Android 11+ هم واقعاً بنشیند، خروجی را به
      * [com.tranik.app.data.util.MediaWriteGateway] بسپار.
      */
-    fun buildTaggedFile(filePath: String, tags: Map<String, String>, outFile: File): Result<File> {
+    fun buildTaggedFile(
+        filePath: String,
+        tags: Map<String, String>,
+        outFile: File,
+        coverBytes: ByteArray? = null,
+        coverMimeType: String = "image/jpeg",
+        clearCover: Boolean = false
+    ): Result<File> {
         return try {
             val source = File(filePath)
             if (!source.exists()) return Result.failure(FileNotFoundException("فایل یافت نشد: $filePath"))
@@ -95,6 +102,15 @@ class Id3TagRepository @Inject constructor() {
             }
 
             applyTags(target, tags)
+
+            // کاور: فقط وقتی کاربر چیزی تغییر داده فریم APIC دست می‌خورد؛
+            // در غیر این صورت کاور موجود حفظ می‌شود.
+            when {
+                clearCover -> target.clearAlbumImage()
+                coverBytes != null && coverBytes.isNotEmpty() ->
+                    target.setAlbumImage(coverBytes, coverMimeType)
+            }
+
             mp3.setId3v2Tag(target)
 
             // نسخه‌ی v1 حذف می‌شود تا داده‌ی دوگانه و ناهمخوان باقی نماند
@@ -113,39 +129,16 @@ class Id3TagRepository @Inject constructor() {
         }
     }
 
-    /**
-     * نوشتن تگ‌ها مستقیماً روی مسیر فایل (روش قدیمی با File API).
-     *
-     * روی Android 10+ به بالا این روش فقط وقتی کار می‌کند که برنامه مالک فایل باشد
-     * یا دسترسی «مدیریت همه فایل‌ها» را داشته باشد؛ برای حالت عادی از
-     * [com.tranik.app.data.repository.Mp3TagWriter] استفاده شود.
-     */
-    fun writeTags(filePath: String, tags: Map<String, String>): Result<String> {
+    /** کاور فعلی فایل MP3 (بایت + MIME). اگر نباشد null. */
+    fun readCover(filePath: String): Pair<ByteArray, String>? {
         return try {
-            val source = File(filePath)
-            if (!source.exists()) return Result.failure(Exception("فایل یافت نشد"))
-
-            val temp = File("$filePath.tmp")
-            buildTaggedFile(filePath, tags, temp).fold(
-                onSuccess = { },
-                onFailure = { t -> temp.delete(); return Result.failure(t) }
-            )
-
-            if (!source.canWrite()) {
-                temp.delete()
-                return Result.failure(Exception("اجازه نوشتن روی فایل وجود ندارد (حافظه خارجی نیاز به دسترسی دارد)"))
-            }
-            if (!source.delete()) {
-                return Result.failure(Exception("حذف فایل اصلی ممکن نشد — نسخه‌ی ذخیره‌شده در $filePath.tmp باقی مانده است"))
-            }
-            if (!temp.renameTo(source)) {
-                temp.copyTo(source, overwrite = true)
-                temp.delete()
-                return Result.failure(Exception("جایگزینی فایل اصلی ناموفق بود"))
-            }
-            Result.success("تگ‌ها ذخیره شد ✓")
+            val mp3 = Mp3File(filePath)
+            val tag = if (mp3.hasId3v2Tag()) mp3.id3v2Tag else null
+            val image = tag?.albumImage
+            if (image == null || image.isEmpty()) null
+            else image to (tag.albumImageMimeType ?: "image/jpeg")
         } catch (e: Exception) {
-            Result.failure(e)
+            null
         }
     }
 

@@ -128,6 +128,28 @@ class SyncViewModel @Inject constructor(
         }
     }
 
+    /** انتخاب دستی یک خط (حالت «انتخاب خط» در پنل تنظیم دقیق). */
+    fun selectLine(index: Int) {
+        val lines = _state.value.lines
+        if (index < 0 || index >= lines.size) return
+        _state.update { it.copy(currentIndex = index, isComplete = false) }
+    }
+
+    /** جابه‌جایی زمان خط فعلی (خط انتخاب‌شده) چند میلی‌ثانیه. */
+    fun nudgeCurrent(deltaMs: Long) {
+        adjustTime(_state.value.currentIndex, deltaMs)
+    }
+
+    /** جابه‌جایی همهٔ خطوط زمان‌دار — وقتی کل ترانه با یک فاصله جلو/عقب رفته. */
+    fun shiftAllLines(deltaMs: Long) {
+        val lines = _state.value.lines
+        if (lines.none { it.synced }) return
+        val shifted = lines.map { line ->
+            if (line.synced) line.copy(timeMs = maxOf(0L, line.timeMs + deltaMs)) else line
+        }
+        _state.update { it.copy(lines = shifted) }
+    }
+
     fun adjustTime(index: Int, deltaMs: Long) {
         val lines = _state.value.lines.toMutableList()
         if (index < 0 || index >= lines.size) return

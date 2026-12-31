@@ -92,6 +92,45 @@ class LyricsRepository @Inject constructor() {
         return if (File(lrcPath).exists()) lrcPath else null
     }
 
+    /**
+     * فایل کمکی ترجمه: `آهنگ.tr.lrc`. ترجمه‌ها در خود LRC اصلی جا نمی‌شوند
+     * (فرمت استاندارد آن جای دو زبان ندارد)، پس در این فایل جدا نگه داشته
+     * می‌شوند تا با فرمت‌های دیگر سازگار بماند.
+     */
+    fun translationPath(trackPath: String): String =
+        "${trackPath.substringBeforeLast(".")}.tr.lrc"
+
+    /** متن فایل ترجمه از خطوط (فقط خطوطی که ترجمه دارند). */
+    fun buildTranslationContent(lines: List<LyricLine>): String =
+        buildLrcContent(lines.filter { !it.translation.isNullOrBlank() }
+            .map { it.copy(text = it.translation.orEmpty()) })
+
+    /**
+     * چسباندن ترجمه‌ها به خطوط اصلی. تطبیق اول با زمان دقیق، بعد نزدیک‌ترین
+     * زمان (تا ۵۰۰ میلی‌ثانیه) و اگر تعداد برابر بود با ترتیب خط.
+     */
+    fun mergeTranslations(lines: List<LyricLine>, translationText: String?): List<LyricLine> {
+        if (translationText.isNullOrBlank() || lines.isEmpty()) return lines
+        val tr = parseLrcText(translationText).filter { it.text.isNotBlank() }
+        if (tr.isEmpty()) return lines
+        val byTime = tr.associateBy { it.timeMs }
+        val indexed = if (tr.size == lines.size) tr else emptyList()
+
+        return lines.mapIndexed { i, line ->
+            if (!line.translation.isNullOrBlank()) return@mapIndexed line
+            val exact = byTime[line.timeMs]
+            val near = exact ?: tr.minByOrNull { kotlin.math.abs(it.timeMs - line.timeMs) }
+                ?.takeIf { kotlin.math.abs(it.timeMs - line.timeMs) <= 500L }
+            val fallback = indexed.getOrNull(i)
+            val value = exact?.text ?: near?.text ?: fallback?.text
+            if (value.isNullOrBlank()) line else line.copy(translation = value)
+        }
+    }
+
+    /** آیا فایل ترجمه برای این آهنگ وجود دارد؟ */
+    fun hasTranslationFile(trackPath: String, exists: (String) -> Boolean): Boolean =
+        exists(translationPath(trackPath))
+
     /** آیا فایل متن ترانه (LRC یا TXT) کنار فایل صوتی وجود دارد؟ */
     fun hasLyricsFile(trackPath: String): Boolean {
         val base = trackPath.substringBeforeLast(".")

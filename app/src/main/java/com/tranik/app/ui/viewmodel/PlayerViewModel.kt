@@ -33,13 +33,12 @@ import javax.inject.Inject
 data class PlayerState(
     val currentTrack: Track? = null,
     val isPlaying: Boolean = false,
-    val progress: Float = 0f,
-    val currentPositionMs: Long = 0,
-    val totalDurationMs: Long = 0,
     val miniPlayerVisible: Boolean = false,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val playbackSpeed: Float = 1.0f,
+    val volume: Float = 1f,
+    val favoriteIds: Set<String> = emptySet(),
     val autoSync: Boolean = true,
     val downloadCovers: Boolean = true,
     val queue: List<Track> = emptyList(),
@@ -70,7 +69,8 @@ data class PlayerProgress(
 class PlayerViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val trackRepository: TrackRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val gateway: com.tranik.app.data.util.MediaWriteGateway
 ) : BaseViewModel(), PlayerService.Callback {
 
     private val _state = MutableStateFlow(PlayerState())
@@ -97,6 +97,8 @@ class PlayerViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     playbackSpeed = settings.playbackSpeed,
+                    volume = settings.volume,
+                    favoriteIds = settings.favorites,
                     autoSync = settings.autoSync,
                     downloadCovers = settings.downloadCovers
                 )
@@ -118,9 +120,6 @@ class PlayerViewModel @Inject constructor(
             it.copy(
                 currentTrack = track,
                 isPlaying = false,
-                progress = 0f,
-                currentPositionMs = 0,
-                totalDurationMs = track.durationMs,
                 queue = allTracks,
                 queueIndex = queueIndex
             )
@@ -130,7 +129,10 @@ class PlayerViewModel @Inject constructor(
         if (loadKaraoke) {
             viewModelScope.launch(Dispatchers.IO) {
                 val lrcPath = lyricsRepository.findLrcForTrack(track.filePath)
-                val lines = if (lrcPath != null) lyricsRepository.readLrcFile(lrcPath) else emptyList()
+                val rawLines = if (lrcPath != null) lyricsRepository.readLrcFile(lrcPath) else emptyList()
+                // ترجمه‌ها در فایل کمکی .tr.lrc هستند؛ اینجا به خطوط چسبانده می‌شوند
+                val translationText = gateway.readTextFile(lyricsRepository.translationPath(track.filePath))
+                val lines = lyricsRepository.mergeTranslations(rawLines, translationText)
                 if (lines.isNotEmpty() && _state.value.currentTrack?.id == track.id) {
                     _karaoke.value = KaraokeState(lines = lines)
                     updateKaraokeIndex(_progress.value.positionMs)
@@ -147,11 +149,11 @@ class PlayerViewModel @Inject constructor(
                     if (_state.value.playbackSpeed != 1.0f) {
                         prepared.playbackParams = prepared.playbackParams.setSpeed(_state.value.playbackSpeed)
                     }
+                    val v = _state.value.volume
+                    prepared.setVolume(v, v)
                     prepared.start()
                     _progress.value = _progress.value.copy(durationMs = prepared.duration.toLong())
-                    _state.update {
-                        it.copy(isPlaying = true, totalDurationMs = prepared.duration.toLong())
-                    }
+                    _state.update { it.copy(isPlaying = true) }
                     startProgressTracking()
                 } catch (_: Exception) {
                     _state.update { it.copy(isPlaying = false) }
@@ -187,7 +189,6 @@ class PlayerViewModel @Inject constructor(
                         mp.seekTo(0)
                         mp.start()
                         _progress.value = _progress.value.copy(positionMs = 0L, percent = 0f)
-                        _state.update { it.copy(progress = 0f, currentPositionMs = 0) }
                         startProgressTracking()
                     } catch (_: Exception) {}
                 }
@@ -195,7 +196,8 @@ class PlayerViewModel @Inject constructor(
             RepeatMode.ALL -> skipNext()
             RepeatMode.OFF -> {
                 if (s.queueIndex < s.queue.size - 1) skipNext() else {
-                    _state.update { it.copy(isPlaying = false, progress = 100f, miniPlayerVisible = false) }
+                    _progress.value = _progress.value.copy(percent = 100f)
+                    _state.update { it.copy(isPlaying = false, miniPlayerVisible = false) }
                     progressJob?.cancel()
                     serviceContext?.let { PlayerService.stop(it) }
                 }
@@ -227,7 +229,19 @@ class PlayerViewModel @Inject constructor(
             val pos = (mp.duration * percent / 100f).toInt()
             mp.seekTo(pos)
             _progress.value = PlayerProgress(pos.toLong(), mp.duration.toLong(), percent)
-            _state.update { it.copy(progress = percent, currentPositionMs = pos.toLong()) }
+            updateKaraokeIndex(pos.toLong())
+        } catch (_: Exception) {}
+    }
+
+    /** پرش به یک زمان مشخص (میلی‌ثانیه) — برای لمس خط در نمایش تمام‌صفحهٔ ترانه. */
+    fun seekToMs(timeMs: Long) {
+        val mp = mediaPlayer ?: return
+        try {
+            val duration = mp.duration
+            if (duration <= 0) return
+            val pos = timeMs.coerceIn(0L, duration.toLong()).toInt()
+            mp.seekTo(pos)
+            _progress.value = PlayerProgress(pos.toLong(), duration.toLong(), pos * 100f / duration)
             updateKaraokeIndex(pos.toLong())
         } catch (_: Exception) {}
     }
@@ -244,10 +258,9 @@ class PlayerViewModel @Inject constructor(
     fun skipPrevious() {
         val s = _state.value
         if (s.queue.isEmpty()) return
-        if (s.currentPositionMs > 3000) {
+        if (_progress.value.positionMs > 3000) {
             try { mediaPlayer?.seekTo(0) } catch (_: Exception) {}
             _progress.value = _progress.value.copy(positionMs = 0L, percent = 0f)
-            _state.update { it.copy(progress = 0f, currentPositionMs = 0) }
         } else {
             val prevIndex = if (s.queueIndex > 0) s.queueIndex - 1 else s.queue.size - 1
             val prevTrack = s.queue.getOrNull(prevIndex) ?: return
@@ -255,6 +268,26 @@ class PlayerViewModel @Inject constructor(
             playTrack(prevTrack, ctx, s.queue)
         }
     }
+
+    /** بلندی صدا (۰ تا ۱) — روی MediaPlayer اعمال و در تنظیمات ذخیره می‌شود. */
+    fun setVolume(value: Float) {
+        val v = value.coerceIn(0f, 1f)
+        _state.update { it.copy(volume = v) }
+        try { mediaPlayer?.setVolume(v, v) } catch (_: Exception) { }
+        viewModelScope.launch { settingsRepository.saveVolume(v) }
+    }
+
+    /** علاقه‌مندی/حذف علاقه‌مندی آهنگ فعلی. */
+    fun toggleFavorite() {
+        val track = _state.value.currentTrack ?: return
+        val wasFavorite = track.id.toString() in _state.value.favoriteIds
+        viewModelScope.launch {
+            val updated = settingsRepository.setFavorite(track.id, !wasFavorite)
+            _state.update { it.copy(favoriteIds = updated) }
+        }
+    }
+
+    fun isFavorite(trackId: Long): Boolean = trackId.toString() in _state.value.favoriteIds
 
     fun toggleShuffle() = _state.update { it.copy(shuffleEnabled = !it.shuffleEnabled) }
 

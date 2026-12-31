@@ -255,4 +255,76 @@ No folder with audio files exists</string>
     <string name="content_edit_permission">Edit file permission</string>
 
     <string name="lyrics_no_track_hint">No track is playing yet. Play a song from the library first and its lyrics will load here.</string>
+
+    <!-- Library & player (design) -->
+    <string name="library_title">Library</string>
+    <string name="filter_has_lyrics">Has lyrics</string>
+    <string name="filter_translated">Translated</string>
+    <string name="filter_no_lyrics">No lyrics</string>
+    <string name="filter_dirty">Dirty tags</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="stat_tracks">Tracks</string>
+    <string name="stat_lyrics">Lyrics</string>
+    <string name="stat_translated">Translated</string>
+    <string name="section_playing_now">Now playing</string>
+    <string name="section_all_tracks">All tracks</string>
+    <string name="badge_translated">Translated</string>
+    <string name="now_playing_label">Now playing</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="volume_label">Volume</string>
+    <string name="lyrics_preview_title">Lyrics</string>
+    <string name="open_lyrics">Open lyrics</string>
+    <string name="lyrics_none_here">No lyrics found for this track</string>
+    <string name="lyrics_none_hint">Tap to add lyrics or build the timing</string>
+    <string name="save_translation">Save translation on track</string>
+
+    <!-- Full-screen lyrics -->
+    <string name="mode_karaoke">Karaoke</string>
+    <string name="mode_scroll">Scroll</string>
+    <string name="mode_page">Pages</string>
+    <string name="fl_no_lyrics">This track has no lyrics yet</string>
+    <string name="fl_no_lyrics_hint">Add lyrics, or place a lyrics file next to the track</string>
+    <string name="fl_add_lyrics">Add lyrics</string>
+    <string name="edit_lyrics">Edit lyrics</string>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="play_from_line">Play from this line</string>
+    <string name="swipe_hint">Swipe or use the buttons to move between lines</string>
+
+    <!-- Album cover -->
+    <string name="cover_section_title">Album cover</string>
+    <string name="cover_from_gallery">From gallery</string>
+    <string name="cover_search_online">Search online</string>
+    <string name="cover_remove">Remove cover</string>
+    <string name="cover_busy">Working on the cover…</string>
+    <string name="cover_pick_hint">Pick one of the results:</string>
+
+    <!-- Lyrics input source -->
+    <string name="src_tab_type">Type</string>
+    <string name="src_tab_paste">Paste</string>
+    <string name="src_tab_file">File</string>
+    <string name="paste_from_clipboard">Paste from clipboard</string>
+    <string name="pick_lyrics_file">Pick an lrc or txt file</string>
+
+    <!-- Translation API key -->
+    <string name="api_key_title">Translation API key (optional)</string>
+    <string name="api_key_placeholder">MyMemory key</string>
+    <string name="api_key_hint">Translation works without a key; a key raises the daily quota.</string>
+    <string name="api_key_save">Save key</string>
+    <string name="api_key_toggle">Show key</string>
+
+    <!-- Sync fine tuning -->
+    <string name="fine_tune_title">Fine tune</string>
+    <string name="fine_tune_select_line">Select line</string>
+    <string name="fine_tune_current_line">Line %1$d of %2$d</string>
+    <string name="fine_tune_all_lines">All lines</string>
+    <string name="speed_label">Speed</string>
+    <string name="fine_tune_hint">Tap a list row to change the selected line; \"All lines\" shifts the whole track.</string>
+
+    <!-- Remaining design bits: tags, translation -->
+    <string name="tag_restore">Restore</string>
+    <string name="genre_suggestions">Suggested genres</string>
+    <string name="provider_free">No key needed</string>
+    <string name="provider_quota">Daily quota</string>
+    <string name="dual_preview_title">Line-by-line preview</string>
 </resources>

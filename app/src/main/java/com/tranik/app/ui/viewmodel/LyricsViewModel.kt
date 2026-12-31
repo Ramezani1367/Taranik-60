@@ -4,12 +4,15 @@ import com.tranik.app.ui.viewmodel.BaseViewModel
 import androidx.lifecycle.viewModelScope
 import com.tranik.app.data.model.LyricLine
 import com.tranik.app.data.model.Track
+import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
+import android.net.Uri
 import com.tranik.app.data.repository.LyricsRepository
 import com.tranik.app.data.util.MediaWriteGateway
 import com.tranik.app.data.util.MediaWriteResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -26,13 +29,16 @@ data class LyricsState(
     val saveResult: String? = null,
     val error: String? = null,
     val pendingConsent: IntentSender? = null,
-    val pendingSettings: Intent? = null
+    val pendingSettings: Intent? = null,
+    /** پیام منبع ورودی (کلیپ‌بورد/فایل). */
+    val sourceNote: String? = null
 )
 
 @HiltViewModel
 class LyricsViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
-    private val gateway: MediaWriteGateway
+    private val gateway: MediaWriteGateway,
+    @ApplicationContext private val context: Context
 ) : BaseViewModel() {
 
     private val _state = MutableStateFlow(LyricsState())
@@ -55,6 +61,46 @@ class LyricsViewModel @Inject constructor(
                 _state.update { it.copy(lyricsText = text, isLrcFormat = text.isNotBlank()) }
             }
         }
+    }
+
+    /**
+     * چسباندن متن از کلیپ‌بورد. اگر برچسب زمانی داشت، خودکار حالت LRC روشن می‌شود.
+     */
+    fun pasteFromClipboard(text: String) {
+        if (text.isBlank()) {
+            _state.update { it.copy(sourceNote = "کلیپ‌بورد خالی بود.") }
+            return
+        }
+        val looksLikeLrc = lyricsRepository.looksLikeLrc(text)
+        _state.update {
+            it.copy(
+                lyricsText = text.trimEnd(),
+                isLrcFormat = looksLikeLrc,
+                saveResult = null,
+                error = null,
+                sourceNote = if (looksLikeLrc) "متن LRC چسبانده شد ✓ (برچسب زمانی پیدا شد)" else "متن ساده چسبانده شد ✓"
+            )
+        }
+    }
+
+    /** خواندن فایل .lrc یا .txt انتخاب‌شده از مدیر فایل. */
+    fun loadFromFile(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = try {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            } catch (e: Exception) {
+                null
+            }
+            if (text.isNullOrBlank()) {
+                _state.update { it.copy(sourceNote = "فایل خوانده نشد — شاید فرمت یا دسترسی مشکل دارد.") }
+                return@launch
+            }
+            pasteFromClipboard(text)
+        }
+    }
+
+    fun clearSourceNote() {
+        _state.update { it.copy(sourceNote = null) }
     }
 
     fun updateLyricsText(text: String) {

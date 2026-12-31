@@ -1,6 +1,7 @@
 package com.tranik.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -46,6 +48,11 @@ fun TagEditorScreen(vm: TagEditorViewModel, onBack: () -> Unit) {
     var showMoreFields by remember { mutableStateOf(false) }
     var showConfirmDialog by remember { mutableStateOf(false) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
+
+    // ── انتخاب کاور از گالری ──
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> uri?.let { vm.setCoverFromUri(it) } }
 
     // ── اجازه‌ی ویرایش فایل (scoped storage در Android 10+) ──
     val consentLauncher = rememberLauncherForActivityResult(
@@ -76,6 +83,13 @@ fun TagEditorScreen(vm: TagEditorViewModel, onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back), tint = TextSecondary) }
             Text(stringResource(R.string.tag_editor_id3_title), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.weight(1f))
+            // «بازگردانی» = خواندن دوبارهٔ تگ‌ها از فایل و دور ریختن ویرایش‌های ذخیره‌نشده
+            TextButton(onClick = { vm.resetFields() }) {
+                Icon(Icons.Default.Restore, contentDescription = null, tint = AccentAlt, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.tag_restore), color = AccentAlt, fontSize = 12.sp)
+            }
         }
 
         if (track == null) {
@@ -117,6 +131,84 @@ fun TagEditorScreen(vm: TagEditorViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
 
+        // ── کاور آلبوم: گالری / جست‌وجوی آنلاین / حذف ──
+        Text(stringResource(R.string.cover_section_title), fontSize = 11.sp, color = TextHint, letterSpacing = 0.6.sp)
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(92.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                val coverBytes = state.coverBytes
+                if (coverBytes != null) {
+                    coil.compose.AsyncImage(
+                        model = coverBytes,
+                        contentDescription = stringResource(R.string.cover),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.MusicNote,
+                        contentDescription = stringResource(R.string.album_short),
+                        tint = Accent.copy(0.35f),
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                CoverAction(Icons.Default.Image, stringResource(R.string.cover_from_gallery), enabled = !state.coverBusy) {
+                    galleryLauncher.launch("image/*")
+                }
+                CoverAction(Icons.Default.Search, stringResource(R.string.cover_search_online), enabled = !state.coverBusy) {
+                    vm.searchCover()
+                }
+                CoverAction(
+                    Icons.Default.Delete,
+                    stringResource(R.string.cover_remove),
+                    enabled = !state.coverBusy && state.coverBytes != null
+                ) { vm.removeCover() }
+            }
+        }
+        if (state.coverBusy) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.cover_busy), fontSize = 11.5.sp, color = TextTertiary)
+            }
+        }
+        state.coverMessage?.let { message ->
+            Spacer(Modifier.height(8.dp))
+            Text(message, fontSize = 11.5.sp, color = TextTertiary)
+        }
+        if (state.coverSuggestions.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(stringResource(R.string.cover_pick_hint), fontSize = 11.sp, color = TextHint)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.coverSuggestions.take(4).forEach { hit ->
+                    Box(
+                        Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SurfaceVariant)
+                            .clickable { vm.useCoverSuggestion(hit.artworkUrl) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = hit.artworkUrl,
+                            contentDescription = hit.collectionName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+
         // ── فیلدها با زنجیره‌ی فوکوس: «بعدی/Done» روی کیبورد به فیلد بعدی می‌رود ──
         val specs = listOf(
             TagFieldSpec("title", stringResource(R.string.tag_title), KeyboardType.Text),
@@ -154,6 +246,17 @@ fun TagEditorScreen(vm: TagEditorViewModel, onBack: () -> Unit) {
         }
 
         TextButton(onClick = { showMoreFields = !showMoreFields }) { Icon(if (showMoreFields) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(if (showMoreFields) R.string.show_less else R.string.more_fields), color = AccentAlt, fontSize = 13.sp) }
+
+        // ── چیپ‌های ژانر (طبق دیزاین) ──
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.genre_suggestions), fontSize = 11.sp, color = TextHint, letterSpacing = 0.6.sp)
+        Spacer(Modifier.height(8.dp))
+        FlowRowSuggestionChips(
+            values = listOf("Pop", "پاپ", "سنتی", "Rock", "Rap", "هیپ‌هاپ", "Electronic", "جاز", "K-Pop", "جشن"),
+            current = tags["genre"].orEmpty(),
+            onPick = { vm.updateField("genre", it) }
+        )
+        Spacer(Modifier.height(18.dp))
 
         Spacer(Modifier.height(24.dp))
 
@@ -254,6 +357,52 @@ private fun DirtyTagItem(tag: DirtyTag, onClean: () -> Unit, onIgnore: () -> Uni
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = onClean, colors = ButtonDefaults.buttonColors(containerColor = Success), modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 12.dp)) { Text(stringResource(R.string.clean_all), fontSize = 11.sp) }
                 OutlinedButton(onClick = onIgnore, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 12.dp)) { Text(stringResource(R.string.ignore_short), fontSize = 11.sp) }
+            }
+        }
+    }
+}
+
+/** دکمهٔ سطری بخش کاور. */
+@Composable
+private fun CoverAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val alphaValue = if (enabled) 1f else 0.45f
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(SurfaceVariant.copy(alpha = alphaValue))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 12.5.sp, color = TextSecondary)
+    }
+}
+
+/** ردیف‌های چیپ ژانر (دو ردیف ثابت؛ بدون وابستگی به API تازهٔ FlowRow). */
+@Composable
+private fun FlowRowSuggestionChips(values: List<String>, current: String, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        values.chunked(5).forEach { rowValues ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowValues.forEach { value ->
+                    val active = value.equals(current, ignoreCase = true)
+                    Surface(
+                        onClick = { onPick(value) },
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (active) Accent else SurfaceVariant,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) Accent else Border)
+                    ) {
+                        Text(
+                            value,
+                            fontSize = 11.5.sp,
+                            color = if (active) Color.White else TextTertiary,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
+                    }
+                }
             }
         }
     }

@@ -255,4 +255,76 @@ https://play.google.com/store/apps/details?id=com.tranik.app</string>
     <string name="content_edit_permission">اجازه‌ی ویرایش فایل</string>
 
     <string name="lyrics_no_track_hint">هنوز آهنگی پخش نمی‌شود. اول یک آهنگ را از کتابخانه پخش کن تا متن ترانه‌ی همان آهنگ باز شود.</string>
+
+    <!-- کتابخانه و پلیر (دیزاین) -->
+    <string name="library_title">کتابخانه</string>
+    <string name="filter_has_lyrics">لایریک دارد</string>
+    <string name="filter_translated">ترجمه دارد</string>
+    <string name="filter_no_lyrics">بدون لایریک</string>
+    <string name="filter_dirty">تگ کثیف</string>
+    <string name="filter_favorites">علاقه‌مندی‌ها</string>
+    <string name="stat_tracks">آهنگ</string>
+    <string name="stat_lyrics">لایریک</string>
+    <string name="stat_translated">ترجمه</string>
+    <string name="section_playing_now">در حال پخش</string>
+    <string name="section_all_tracks">همهٔ آهنگ‌ها</string>
+    <string name="badge_translated">ترجمه</string>
+    <string name="now_playing_label">در حال پخش</string>
+    <string name="favorite_add">افزودن به علاقه‌مندی‌ها</string>
+    <string name="favorite_remove">حذف از علاقه‌مندی‌ها</string>
+    <string name="volume_label">بلندی صدا</string>
+    <string name="lyrics_preview_title">لایریک</string>
+    <string name="open_lyrics">باز کردن ترانه</string>
+    <string name="lyrics_none_here">برای این آهنگ ترانه‌ای پیدا نشد</string>
+    <string name="lyrics_none_hint">بزن تا خودت اضافه‌اش کنی یا زمان‌بندی‌اش را بسازی</string>
+    <string name="save_translation">ذخیرهٔ ترجمه روی آهنگ</string>
+
+    <!-- نمایش تمام‌صفحهٔ ترانه -->
+    <string name="mode_karaoke">کارائوکه</string>
+    <string name="mode_scroll">اسکرول</string>
+    <string name="mode_page">صفحه‌ای</string>
+    <string name="fl_no_lyrics">برای این آهنگ ترانه‌ای نیست</string>
+    <string name="fl_no_lyrics_hint">ترانه را اضافه کن یا فایل آن را کنار آهنگ بگذار</string>
+    <string name="fl_add_lyrics">افزودن ترانه</string>
+    <string name="edit_lyrics">ویرایش ترانه</string>
+    <string name="page_of">صفحهٔ %1$d از %2$d</string>
+    <string name="play_from_line">پخش از این خط</string>
+    <string name="swipe_hint">برای جابه‌جی، صفحه را کشیده یا از دکمه‌ها استفاده کن</string>
+
+    <!-- کاور آلبوم -->
+    <string name="cover_section_title">کاور آلبوم</string>
+    <string name="cover_from_gallery">از گالری</string>
+    <string name="cover_search_online">جست‌جوی آنلاین</string>
+    <string name="cover_remove">حذف کاور</string>
+    <string name="cover_busy">در حال کار روی کاور…</string>
+    <string name="cover_pick_hint">یکی از نتایج را انتخاب کن:</string>
+
+    <!-- منبع ورودی متن ترانه -->
+    <string name="src_tab_type">تایپ</string>
+    <string name="src_tab_paste">چسباندن</string>
+    <string name="src_tab_file">فایل</string>
+    <string name="paste_from_clipboard">چسباندن از کلیپ‌بورد</string>
+    <string name="pick_lyrics_file">انتخاب فایل lrc یا txt</string>
+
+    <!-- کلید API ترجمه -->
+    <string name="api_key_title">کلید API سرویس ترجمه (اختیاری)</string>
+    <string name="api_key_placeholder">کلید MyMemory</string>
+    <string name="api_key_hint">بدون کلید هم ترجمه کار می‌کند؛ با کلید سهمیهٔ روزانه بیشتر می‌شود.</string>
+    <string name="api_key_save">ذخیرهٔ کلید</string>
+    <string name="api_key_toggle">نمایش کلید</string>
+
+    <!-- پنل تنظیم دقیق همگام‌سازی -->
+    <string name="fine_tune_title">تنظیم دقیق</string>
+    <string name="fine_tune_select_line">انتخاب خط</string>
+    <string name="fine_tune_current_line">خط %1$d از %2$d</string>
+    <string name="fine_tune_all_lines">همهٔ خطوط</string>
+    <string name="speed_label">سرعت</string>
+    <string name="fine_tune_hint">خط انتخابی با لمس لیست عوض می‌شود؛ «همهٔ خطوط» کل ترانه را جلو/عقب می‌برد.</string>
+
+    <!-- باقی‌ماندهٔ دیزاین: تگ، ترجمه -->
+    <string name="tag_restore">بازگردانی</string>
+    <string name="genre_suggestions">ژانرهای پیشنهادی</string>
+    <string name="provider_free">بدون کلید</string>
+    <string name="provider_quota">سهمیهٔ روزانه</string>
+    <string name="dual_preview_title">پیش‌نمایش خط‌به‌خط</string>
 </resources>
